@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/pkg/errors"
 	"go.uber.org/multierr"
@@ -14,6 +15,8 @@ import (
 	"github.com/projectdiscovery/notify/pkg/utils"
 	sliceutil "github.com/projectdiscovery/utils/slice"
 )
+
+var slackHTTPClient = &http.Client{Timeout: 15 * time.Second}
 
 type Provider struct {
 	Slack   []*Options `yaml:"slack,omitempty"`
@@ -98,7 +101,7 @@ func (p *Provider) Send(message, CliFormat string) error {
 				continue
 			}
 
-			resp, err := http.Post(pr.SlackWebHookURL, "application/json", bytes.NewBuffer(jsonPayload))
+			resp, err := slackHTTPClient.Post(pr.SlackWebHookURL, "application/json", bytes.NewBuffer(jsonPayload))
 			if err != nil {
 				err = errors.Wrap(err, fmt.Sprintf("failed to send slack notification for id: %s", pr.ID))
 				SlackErr = multierr.Append(SlackErr, err)
