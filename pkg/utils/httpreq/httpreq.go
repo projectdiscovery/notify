@@ -58,6 +58,7 @@ func (c *Client) Post(url string, requestBody interface{}, headers http.Header, 
 	if err != nil {
 		return fmt.Errorf("failed to send payload: %v", err)
 	}
+	defer func() { _ = res.Body.Close() }()
 
 	if err = jsoniter.NewDecoder(res.Body).Decode(&response); err != nil {
 		return fmt.Errorf("error trying to unmarshal the response: %v", err)
