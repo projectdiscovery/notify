@@ -3,9 +3,22 @@ package runner
 import (
 	"bufio"
 	"fmt"
+	"unicode/utf8"
 )
 
 var ellipsis = []byte("...")
+
+// truncationPoint returns where to cut data to leave room for the ellipsis
+// without splitting a multibyte character. len(data) must be > the limit.
+func truncationPoint(data []byte, charLimit int) int {
+	cut := charLimit - len(ellipsis)
+	for i := cut; i > 0; i-- {
+		if utf8.RuneStart(data[i]) {
+			return i
+		}
+	}
+	return cut
+}
 
 // Return a bufio.SplitFunc that splits on as few newlines as possible
 // while giving as many bytes that are <= charLimit each time.
@@ -38,9 +51,10 @@ func bulkSplitter(charLimit int) (bufio.SplitFunc, error) {
 					if len(token) == 0 {
 						// Even just the first line is too much
 						// Truncate and give it
-						token = append(token, data[:charLimit-len(ellipsis)]...)
+						cut := truncationPoint(data, charLimit)
+						token = append(token, data[:cut]...)
 						token = append(token, ellipsis...)
-						advance = charLimit - len(ellipsis)
+						advance = cut
 						return advance, token, nil
 					} else {
 						// Give what we had
@@ -54,9 +68,10 @@ func bulkSplitter(charLimit int) (bufio.SplitFunc, error) {
 				if len(token) == 0 {
 					// Even just the first line is too much
 					// Truncate and give it
-					token = append(token, line[:charLimit-len(ellipsis)]...)
+					cut := truncationPoint(line, charLimit)
+					token = append(token, line[:cut]...)
 					token = append(token, ellipsis...)
-					advance = charLimit - len(ellipsis)
+					advance = cut
 					return
 				} else {
 					// Give what we had
@@ -98,18 +113,20 @@ func lineLengthSplitter(charLimit int) (bufio.SplitFunc, error) {
 			} else {
 				// We have enough data, but bufio.ScanLines couldn't see a newline in it
 				// If we handle this then we can assure the bufio.Scanner will never give bufio.ErrTooLong
-				token = append(token, data[:charLimit-len(ellipsis)]...)
+				cut := truncationPoint(data, charLimit)
+				token = append(token, data[:cut]...)
 				token = append(token, ellipsis...)
-				advance = charLimit - len(ellipsis)
+				advance = cut
 				return advance, token, nil
 			}
 		}
 
 		if len(line) > charLimit {
 			// Got too much
-			token = append(token, line[:charLimit-len(ellipsis)]...)
+			cut := truncationPoint(line, charLimit)
+			token = append(token, line[:cut]...)
 			token = append(token, ellipsis...)
-			advance = charLimit - len(ellipsis)
+			advance = cut
 			return
 		}
 
