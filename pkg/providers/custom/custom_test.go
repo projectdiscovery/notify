@@ -2,9 +2,11 @@ package custom
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 
@@ -97,4 +99,80 @@ func TestInJSONString(t *testing.T) {
 	require.False(t, inJSONString(`{"a":"x\"y"`, false))
 	require.True(t, inJSONString(`{"a":"x\\`, false))
 	require.False(t, inJSONString(`"`, true))
+}
+
+func TestSendChecksHTTPStatus(t *testing.T) {
+	for _, status := range []int{200, 201, 204, 400, 401, 429, 500, 503} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(status)
+			}))
+			defer server.Close()
+			p, err := New([]*Options{{ID: "test", CustomWebhookURL: server.URL, CustomMethod: http.MethodPost}}, nil)
+			require.NoError(t, err)
+			err = p.Send("notification", "")
+			if status >= 200 && status < 300 {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, fmt.Sprint(status))
+				require.ErrorContains(t, err, "test")
+			}
+		})
+	}
+}
+
+func TestSendContinuesAfterRejectedWebhook(t *testing.T) {
+	var delivered int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/reject" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		delivered++
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	p, err := New([]*Options{
+		{ID: "rejected", CustomWebhookURL: server.URL + "/reject", CustomMethod: http.MethodPost},
+		{ID: "accepted", CustomWebhookURL: server.URL + "/accept", CustomMethod: http.MethodPost},
+	}, nil)
+	require.NoError(t, err)
+	err = p.Send("notification", "")
+	require.ErrorContains(t, err, "rejected")
+	require.Equal(t, 1, delivered)
+}
+
+type trackedResponseBody struct {
+	io.Reader
+	closed bool
+}
+
+func (b *trackedResponseBody) Close() error {
+	b.closed = true
+	return nil
+}
+
+type responseTransport struct {
+	body   *trackedResponseBody
+	status int
+}
+
+func (r responseTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: r.status, Body: r.body, Header: make(http.Header), Request: req}, nil
+}
+
+func TestSendClosesResponseBody(t *testing.T) {
+	original := http.DefaultClient.Transport
+	t.Cleanup(func() { http.DefaultClient.Transport = original })
+	for _, status := range []int{http.StatusOK, http.StatusInternalServerError} {
+		body := &trackedResponseBody{Reader: strings.NewReader("webhook response")}
+		http.DefaultClient.Transport = responseTransport{body: body, status: status}
+		p, err := New([]*Options{{ID: "test", CustomWebhookURL: "https://webhook.example.test", CustomMethod: http.MethodPost}}, nil)
+		require.NoError(t, err)
+		_ = p.Send("notification", "")
+		require.True(t, body.closed, "response body was not closed for status %d", status)
+		remaining, err := io.ReadAll(body)
+		require.NoError(t, err)
+		require.Empty(t, remaining, "response body was not drained")
+	}
 }
