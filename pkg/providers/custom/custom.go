@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"text/template"
@@ -114,10 +115,16 @@ func (p *Provider) Send(message, CliFormat string) error {
 			r.Header.Set(k, v)
 		}
 
-		_, err = httpreq.NewClient().Do(r)
+		resp, err := httpreq.NewClient().Do(r)
 		if err != nil {
 			err = errors.Wrap(err, fmt.Sprintf("failed to send custom notification for id: %s: %s", pr.ID, msg))
 			CustomErr = multierr.Append(CustomErr, err)
+			continue
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+			CustomErr = multierr.Append(CustomErr, fmt.Errorf("failed to send custom notification for id: %s: unexpected HTTP status %d", pr.ID, resp.StatusCode))
 			continue
 		}
 		gologger.Verbose().Msgf("custom notification sent for id: %s: %s", pr.ID, msg)
