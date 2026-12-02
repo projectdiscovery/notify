@@ -153,13 +153,15 @@ func (p *Client) Send(message string) error {
 	// strip unsupported color control chars
 	message = stripansi.Strip(message)
 
+	var sendErr error
 	for _, v := range p.providers {
 		if err := v.Send(message, p.options.MessageFormat); err != nil {
 			for _, v := range multierr.Errors(err) {
 				gologger.Error().Msgf("%s", v)
 			}
+			sendErr = multierr.Append(sendErr, err)
 		}
 	}
 
-	return nil
+	return sendErr
 }

@@ -153,12 +153,19 @@ func (r *Runner) Run() error {
 
 	br.Split(splitter)
 
+	var sendErr error
 	for br.Scan() {
 		msg := br.Text()
-		//nolint:errcheck
-		r.sendMessage(msg)
+		if err := r.sendMessage(msg); err != nil {
+			// the send failure is already logged by the providers client;
+			// keep delivering the remaining messages and report it at the end
+			sendErr = err
+		}
 	}
-	return br.Err()
+	if err := br.Err(); err != nil {
+		return err
+	}
+	return sendErr
 }
 
 func (r *Runner) sendMessage(msg string) error {
