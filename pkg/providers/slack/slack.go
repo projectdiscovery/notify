@@ -2,6 +2,7 @@ package slack
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -16,7 +17,7 @@ import (
 	sliceutil "github.com/projectdiscovery/utils/slice"
 )
 
-var slackHTTPClient = &http.Client{Timeout: 15 * time.Second}
+var slackWebhookTimeout = 15 * time.Second
 
 type Provider struct {
 	Slack   []*Options `yaml:"slack,omitempty"`
@@ -101,13 +102,24 @@ func (p *Provider) Send(message, CliFormat string) error {
 				continue
 			}
 
-			resp, err := slackHTTPClient.Post(pr.SlackWebHookURL, "application/json", bytes.NewBuffer(jsonPayload))
+			ctx, cancel := context.WithTimeout(context.Background(), slackWebhookTimeout)
+			req, err := http.NewRequestWithContext(ctx, http.MethodPost, pr.SlackWebHookURL, bytes.NewBuffer(jsonPayload))
 			if err != nil {
+				cancel()
+				err = errors.Wrap(err, fmt.Sprintf("failed to send slack notification for id: %s", pr.ID))
+				SlackErr = multierr.Append(SlackErr, err)
+				continue
+			}
+			req.Header.Set("Content-Type", "application/json")
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				cancel()
 				err = errors.Wrap(err, fmt.Sprintf("failed to send slack notification for id: %s", pr.ID))
 				SlackErr = multierr.Append(SlackErr, err)
 				continue
 			}
 			_ = resp.Body.Close()
+			cancel()
 			if resp.StatusCode >= 400 {
 				err = errors.Wrap(fmt.Errorf("received non-success status: %s", resp.Status), fmt.Sprintf("failed to send slack notification for id: %s", pr.ID))
 				SlackErr = multierr.Append(SlackErr, err)
