@@ -31,3 +31,29 @@ func TestBuildUrl(t *testing.T) {
 		}
 	})
 }
+
+// TestBuildUrlQueryValues checks that a subject or an address with reserved characters reaches shoutrrr unchanged
+func TestBuildUrlQueryValues(t *testing.T) {
+	options := &Options{
+		Server:      "mail.example.com",
+		Username:    "test@example.com",
+		Password:    "password",
+		FromAddress: "from+alerts@email.com",
+		SMTPCC:      []string{"to+one@email.com", "two@email.com"},
+		Subject:     "Alert & more #1",
+	}
+	u, err := url.Parse(buildUrl(options))
+	if err != nil {
+		t.Fatalf("Failed to parse url: %s", err)
+	}
+	query := u.Query()
+	for key, want := range map[string]string{
+		"fromAddress": "from+alerts@email.com",
+		"toAddresses": "to+one@email.com,two@email.com",
+		"subject":     "Alert & more #1",
+	} {
+		if got := query.Get(key); got != want {
+			t.Errorf("%s = %q, want %q", key, got, want)
+		}
+	}
+}
