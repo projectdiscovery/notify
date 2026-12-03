@@ -4,12 +4,14 @@ on:
     paths:
       - '**.go'
       - '**.mod'
+      - '.github/workflows/tests.yml'
   push:
     branches:
       - dev
     paths:
       - '**.go'
       - '**.mod'
+      - '.github/workflows/tests.yml'
   workflow_dispatch:
 
 jobs:
