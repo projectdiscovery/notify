@@ -45,6 +45,7 @@ func New(options []*Options, ids []string) (*Provider, error) {
 }
 func (p *Provider) Send(message, CliFormat string) error {
 	var errs []error
+	p.counter++
 	for _, pr := range p.Discord {
 		msg := utils.FormatMessage(message, utils.SelectFormat(CliFormat, pr.DiscordFormat), p.counter)
 
