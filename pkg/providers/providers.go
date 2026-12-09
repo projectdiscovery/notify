@@ -145,7 +145,87 @@ func New(providerOptions *ProviderOptions, options *types.Options) (*Client, err
 		client.providers = append(client.providers, provider)
 	}
 
+	// An id that matches no configured entry of the selected providers used
+	// to be ignored silently, so "notify -id typo" exited successfully
+	// without sending anything at all.
+	if len(options.IDs) > 0 {
+		if unknown := client.unknownIDs(options.IDs); len(unknown) > 0 {
+			return nil, errors.Errorf("unknown id %q: no configured entry of the selected providers uses it", unknown[0])
+		}
+	}
+
 	return client, nil
+}
+
+// unknownIDs returns the requested ids that no configured entry of the
+// selected providers uses.
+func (p *Client) unknownIDs(requested []string) []string {
+	selected := func(name string) bool {
+		return len(p.options.Providers) == 0 || sliceutil.Contains(p.options.Providers, name)
+	}
+	configuredIDs := make(map[string]struct{})
+	if selected("slack") {
+		for _, o := range p.providerOptions.Slack {
+			configuredIDs[o.ID] = struct{}{}
+		}
+	}
+	if selected("discord") {
+		for _, o := range p.providerOptions.Discord {
+			configuredIDs[o.ID] = struct{}{}
+		}
+	}
+	if selected("pushover") {
+		for _, o := range p.providerOptions.Pushover {
+			configuredIDs[o.ID] = struct{}{}
+		}
+	}
+	if selected("smtp") {
+		for _, o := range p.providerOptions.SMTP {
+			configuredIDs[o.ID] = struct{}{}
+		}
+	}
+	if selected("teams") {
+		for _, o := range p.providerOptions.Teams {
+			configuredIDs[o.ID] = struct{}{}
+		}
+	}
+	if selected("telegram") {
+		for _, o := range p.providerOptions.Telegram {
+			configuredIDs[o.ID] = struct{}{}
+		}
+	}
+	if selected("googlechat") {
+		for _, o := range p.providerOptions.GoogleChat {
+			configuredIDs[o.ID] = struct{}{}
+		}
+	}
+	if selected("custom") {
+		for _, o := range p.providerOptions.Custom {
+			configuredIDs[o.ID] = struct{}{}
+		}
+	}
+	if selected("gotify") {
+		for _, o := range p.providerOptions.Gotify {
+			configuredIDs[o.ID] = struct{}{}
+		}
+	}
+	if selected("notion") {
+		for _, o := range p.providerOptions.Notion {
+			configuredIDs[o.ID] = struct{}{}
+		}
+	}
+	if selected("rocketchat") {
+		for _, o := range p.providerOptions.Rocketchat {
+			configuredIDs[o.ID] = struct{}{}
+		}
+	}
+	var unknown []string
+	for _, id := range requested {
+		if _, ok := configuredIDs[id]; !ok {
+			unknown = append(unknown, id)
+		}
+	}
+	return unknown
 }
 
 func (p *Client) Send(message string) error {
