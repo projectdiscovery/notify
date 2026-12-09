@@ -48,7 +48,13 @@ func New(options []*Options, ids []string) (*Provider, error) {
 }
 
 func buildUrl(o *Options) string {
-	return fmt.Sprintf("smtp://%s:%s@%s/?fromAddress=%s&toAddresses=%s&subject=%s&UseHTML=%s&UseStartTLS=%s", o.Username, url.QueryEscape(o.Password), o.Server, url.QueryEscape(o.FromAddress), url.QueryEscape(strings.Join(o.SMTPCC, ",")), url.QueryEscape(o.Subject), strconv.FormatBool(o.HTML), strconv.FormatBool(!o.DisableStartTLS))
+	// Userinfo needs url.UserPassword: the username went in raw (a '@' or
+	// ':' in it broke userinfo parsing), and QueryEscape encodes spaces as
+	// '+', which userinfo does not decode back to a space, corrupting
+	// passwords containing spaces.
+	userinfo := url.UserPassword(o.Username, o.Password)
+	query := fmt.Sprintf("fromAddress=%s&toAddresses=%s&subject=%s&UseHTML=%s&UseStartTLS=%s", url.QueryEscape(o.FromAddress), url.QueryEscape(strings.Join(o.SMTPCC, ",")), url.QueryEscape(o.Subject), strconv.FormatBool(o.HTML), strconv.FormatBool(!o.DisableStartTLS))
+	return fmt.Sprintf("smtp://%s@%s/?%s", userinfo.String(), o.Server, query)
 }
 
 func (p *Provider) Send(message, CliFormat string) error {
