@@ -47,6 +47,7 @@ func (p *Provider) Send(message, CliFormat string) error {
 		if len(webhookParts) != 2 {
 			err := fmt.Errorf("teams: invalid webhook url for id: %s ", pr.ID)
 			TeamsErr = multierr.Append(TeamsErr, err)
+			continue
 		}
 		teamsHost := strings.TrimPrefix(webhookParts[0], "https://")
 		teamsTokens := strings.ReplaceAll(webhookParts[1], "IncomingWebhook/", "")

@@ -49,6 +49,7 @@ func New(options []*Options, ids []string) (*Provider, error) {
 
 func (p *Provider) Send(message, CliFormat string) error {
 	var CustomErr error
+	p.counter++
 
 	for _, pr := range p.Custom {
 		var msg string
@@ -56,7 +57,9 @@ func (p *Provider) Send(message, CliFormat string) error {
 			// Convert a string to JSON
 			data := make(map[string]interface{})
 			if err := json.Unmarshal([]byte(message), &data); err != nil {
-				return errors.Wrap(err, fmt.Sprintf("failed to unmarshal message to JSON for id: %s ", pr.ID))
+				err = errors.Wrap(err, fmt.Sprintf("failed to unmarshal message to JSON for id: %s ", pr.ID))
+				CustomErr = multierr.Append(CustomErr, err)
+				continue
 			}
 
 			funcMap := sprig.TxtFuncMap()
