@@ -2,6 +2,8 @@ package runner
 
 import (
 	"errors"
+	"fmt"
+	"net/url"
 	"os"
 
 	"github.com/projectdiscovery/gologger"
@@ -64,6 +66,30 @@ func validateOptions(options *types.Options) error {
 	// Both verbose and silent flags were used
 	if options.Verbose && options.Silent {
 		return errors.New("both verbose and silent mode specified")
+	}
+
+	// negative values silently disable the throttle and the delay, because
+	// the runner only applies them when they are > 0
+	if options.RateLimit < 0 {
+		return errors.New("rate-limit cannot be negative")
+	}
+	if options.Delay < 0 {
+		return errors.New("delay cannot be negative")
+	}
+
+	// an invalid proxy is otherwise only noticed inside the runner as a
+	// warning that silent mode hides, and a nil proxy URL sends traffic
+	// direct when the user asked for a proxy
+	if options.Proxy != "" {
+		proxyURL, err := url.Parse(options.Proxy)
+		if err != nil || proxyURL.Hostname() == "" {
+			return fmt.Errorf("invalid proxy %q, use scheme://host:port (http, https or socks5)", options.Proxy)
+		}
+		switch proxyURL.Scheme {
+		case "http", "https", "socks5":
+		default:
+			return fmt.Errorf("unsupported proxy scheme %q, use http, https or socks5", proxyURL.Scheme)
+		}
 	}
 
 	return nil

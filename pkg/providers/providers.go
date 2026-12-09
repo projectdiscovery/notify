@@ -154,6 +154,15 @@ func New(providerOptions *ProviderOptions, options *types.Options) (*Client, err
 		}
 	}
 
+	// An id that matches no configured entry of the selected providers used
+	// to be ignored silently, so "notify -id typo" exited successfully
+	// without sending anything at all.
+	if len(options.IDs) > 0 {
+		if unknown := client.unknownIDs(options.IDs); len(unknown) > 0 {
+			return nil, errors.Errorf("unknown id %q: no configured entry of the selected providers uses it", unknown[0])
+		}
+	}
+
 	return client, nil
 }
 
