@@ -14,6 +14,8 @@ import (
 	"github.com/pkg/errors"
 	"gopkg.in/yaml.v3"
 
+	"go.uber.org/multierr"
+
 	"github.com/projectdiscovery/gologger"
 	"github.com/projectdiscovery/notify/pkg/providers"
 	"github.com/projectdiscovery/notify/pkg/types"
@@ -114,12 +116,15 @@ func (r *Runner) Run() error {
 
 	br.Split(splitter)
 
+	var sendErr error
 	for br.Scan() {
 		msg := br.Text()
-		//nolint:errcheck
-		r.sendMessage(msg)
+		if err := r.sendMessage(msg); err != nil {
+			sendErr = multierr.Append(sendErr, err)
+		}
 	}
-	return br.Err()
+	// a run that delivered nothing must not exit successfully
+	return multierr.Append(br.Err(), sendErr)
 }
 
 func (r *Runner) sendMessage(msg string) error {
