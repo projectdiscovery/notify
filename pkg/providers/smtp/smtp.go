@@ -48,7 +48,10 @@ func New(options []*Options, ids []string) (*Provider, error) {
 }
 
 func buildUrl(o *Options) string {
-	return fmt.Sprintf("smtp://%s:%s@%s/?fromAddress=%s&toAddresses=%s&subject=%s&UseHTML=%s&UseStartTLS=%s", o.Username, url.QueryEscape(o.Password), o.Server, o.FromAddress, strings.Join(o.SMTPCC, ","), o.Subject, strconv.FormatBool(o.HTML), strconv.FormatBool(!o.DisableStartTLS))
+	// Every value is escaped: shoutrrr reads this URL back as a query, so a
+	// subject with "&" or an address with "+" arrives as something else when it
+	// is written raw.
+	return fmt.Sprintf("smtp://%s:%s@%s/?fromAddress=%s&toAddresses=%s&subject=%s&UseHTML=%s&UseStartTLS=%s", o.Username, url.QueryEscape(o.Password), o.Server, url.QueryEscape(o.FromAddress), url.QueryEscape(strings.Join(o.SMTPCC, ",")), url.QueryEscape(o.Subject), strconv.FormatBool(o.HTML), strconv.FormatBool(!o.DisableStartTLS))
 }
 
 func (p *Provider) Send(message, CliFormat string) error {
