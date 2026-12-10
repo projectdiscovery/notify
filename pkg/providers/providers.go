@@ -174,13 +174,17 @@ func (p *Client) Send(message string) error {
 	// strip unsupported color control chars
 	message = stripansi.Strip(message)
 
+	// A caller has to be able to tell that nothing was delivered, so the
+	// provider errors are returned and not only logged.
+	var errs error
 	for _, v := range p.providers {
 		if err := v.Send(message, p.options.MessageFormat); err != nil {
 			for _, v := range multierr.Errors(err) {
 				gologger.Error().Msgf("%s", v)
 			}
+			errs = multierr.Append(errs, err)
 		}
 	}
 
-	return nil
+	return errs
 }
