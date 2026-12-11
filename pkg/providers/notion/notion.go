@@ -51,8 +51,8 @@ func (p *Provider) Send(message, CliFormat string) error {
 		}()
 
 		if success := pr.CreatePage(newPage); success != nil {
-			err := errors.Wrap(fmt.Errorf("failed to send notion notification"),
-				fmt.Sprintf("failed to send notion notification for id: %s", pr.ID))
+			// report the error the API returned, not a copy of our own message
+			err := errors.Wrap(success, fmt.Sprintf("failed to send notion notification for id: %s", pr.ID))
 			NotionErr = multierr.Append(NotionErr, err)
 			continue
 		}
