@@ -116,15 +116,19 @@ func (r *Runner) Run() error {
 
 	br.Split(splitter)
 
-	var sendErr error
+	var sendErrs []error
 	for br.Scan() {
 		msg := br.Text()
 		if err := r.sendMessage(msg); err != nil {
-			sendErr = multierr.Append(sendErr, err)
+			sendErrs = append(sendErrs, err)
 		}
 	}
-	// a run that delivered nothing must not exit successfully
-	return multierr.Append(br.Err(), sendErr)
+	// A provider failure reaches the caller even when another provider
+	// delivered the message, so a run that failed for any provider exits
+	// non-zero, not only a run that reached no one. The errors are combined
+	// once here instead of appended to a growing list on every message, which
+	// copies that list each time a message produces more than one failure.
+	return multierr.Combine(append(sendErrs, br.Err())...)
 }
 
 func (r *Runner) sendMessage(msg string) error {
