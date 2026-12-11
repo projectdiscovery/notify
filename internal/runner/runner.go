@@ -14,6 +14,8 @@ import (
 	"github.com/pkg/errors"
 	"gopkg.in/yaml.v3"
 
+	"go.uber.org/multierr"
+
 	"github.com/projectdiscovery/gologger"
 	"github.com/projectdiscovery/notify/pkg/providers"
 	"github.com/projectdiscovery/notify/pkg/types"
@@ -114,12 +116,19 @@ func (r *Runner) Run() error {
 
 	br.Split(splitter)
 
+	var sendErrs []error
 	for br.Scan() {
 		msg := br.Text()
-		//nolint:errcheck
-		r.sendMessage(msg)
+		if err := r.sendMessage(msg); err != nil {
+			sendErrs = append(sendErrs, err)
+		}
 	}
-	return br.Err()
+	// A provider failure reaches the caller even when another provider
+	// delivered the message, so a run that failed for any provider exits
+	// non-zero, not only a run that reached no one. The errors are combined
+	// once here instead of appended to a growing list on every message, which
+	// copies that list each time a message produces more than one failure.
+	return multierr.Combine(append(sendErrs, br.Err())...)
 }
 
 func (r *Runner) sendMessage(msg string) error {
