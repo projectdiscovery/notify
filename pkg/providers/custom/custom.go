@@ -53,6 +53,9 @@ func (p *Provider) Send(message, CliFormat string) error {
 
 	for _, pr := range p.Custom {
 		var msg string
+		// the format from -msg-format wins over the configured one for every
+		// branch below, as it always did for {{data}} (#161)
+		format := utils.SelectFormat(CliFormat, pr.CustomFormat)
 		if pr.CustomSprig != "" {
 			// Convert a string to JSON
 			data := make(map[string]interface{})
@@ -84,8 +87,9 @@ func (p *Provider) Send(message, CliFormat string) error {
 				continue
 			}
 			msg = buf.String()
-		} else if strings.Contains(pr.CustomFormat, "{{dataJsonString}}") {
-			// Escape the message to a JSON string
+		} else if strings.Contains(format, "{{dataJsonString}}") {
+			// Escape the message to a JSON string, then fill in the remaining
+			// placeholders like the other formats do
 			b, err := json.Marshal(message)
 			if err != nil {
 				return errors.Wrap(err, fmt.Sprintf("failed to escape message to JSON for id: %s: %s", pr.ID, message))
@@ -93,10 +97,11 @@ func (p *Provider) Send(message, CliFormat string) error {
 			dataJsonString := string(b)
 
 			// Replace the "{{dataJsonString}}" substring in the custom format with the escaped JSON string
-			msg = strings.ReplaceAll(pr.CustomFormat, "{{dataJsonString}}", dataJsonString)
+			msg = utils.FormatMessageWith(message, format, p.counter, func(format, _ string) string {
+				return strings.ReplaceAll(format, "{{dataJsonString}}", dataJsonString)
+			})
 		} else {
 			// Otherwise, use the original message
-			format := utils.SelectFormat(CliFormat, pr.CustomFormat)
 			if isJSONBody(pr.CustomHeaders, format) {
 				// {{data}} inside a JSON string is escaped
 				msg = utils.FormatMessageWith(message, format, p.counter, replaceDataJSON)
