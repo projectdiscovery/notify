@@ -53,3 +53,18 @@ func TestCustomDataJSONStringFillsCount(t *testing.T) {
 	require.NoError(t, p.Send(`{"a":2}`, ""))
 	require.Equal(t, []string{`{"n":"1","text":"{\"a\":1}"}`, `{"n":"2","text":"{\"a\":2}"}`}, bodies())
 }
+
+// A format that uses both {{data}} and {{dataJsonString}} fills both.
+func TestCustomDataJSONStringFillsData(t *testing.T) {
+	srv, bodies := newRecorder(t)
+	p, err := New([]*Options{{
+		ID:               "both",
+		CustomWebhookURL: srv.URL,
+		CustomMethod:     http.MethodPost,
+		CustomFormat:     `{"event":{{data}},"text":{{dataJsonString}}}`,
+		CustomHeaders:    jsonHeaders,
+	}}, nil)
+	require.NoError(t, err)
+	require.NoError(t, p.Send(`{"a":1}`, ""))
+	require.Equal(t, []string{`{"event":{"a":1},"text":"{\"a\":1}"}`}, bodies())
+}

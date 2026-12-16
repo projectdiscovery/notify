@@ -97,7 +97,8 @@ func (p *Provider) Send(message, CliFormat string) error {
 			dataJsonString := string(b)
 
 			// Replace the "{{dataJsonString}}" substring in the custom format with the escaped JSON string
-			msg = utils.FormatMessageWith(message, format, p.counter, func(format, _ string) string {
+			msg = utils.FormatMessageWith(message, format, p.counter, func(format, msg string) string {
+				format = replaceDataJSON(format, msg)
 				return strings.ReplaceAll(format, "{{dataJsonString}}", dataJsonString)
 			})
 		} else {
