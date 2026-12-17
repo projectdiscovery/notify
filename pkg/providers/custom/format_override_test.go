@@ -68,3 +68,19 @@ func TestCustomDataJSONStringFillsData(t *testing.T) {
 	require.NoError(t, p.Send(`{"a":1}`, ""))
 	require.Equal(t, []string{`{"event":{"a":1},"text":"{\"a\":1}"}`}, bodies())
 }
+
+// A scanned line that holds the {{dataJsonString}} placeholder is inserted as
+// written and not replaced again.
+func TestCustomDataJSONStringKeepsPlaceholderInLine(t *testing.T) {
+	srv, bodies := newRecorder(t)
+	p, err := New([]*Options{{
+		ID:               "both",
+		CustomWebhookURL: srv.URL,
+		CustomMethod:     http.MethodPost,
+		CustomFormat:     `{"event":{{data}},"text":{{dataJsonString}}}`,
+		CustomHeaders:    jsonHeaders,
+	}}, nil)
+	require.NoError(t, err)
+	require.NoError(t, p.Send(`{"a":"{{dataJsonString}}"}`, ""))
+	require.Equal(t, []string{`{"event":{"a":"{{dataJsonString}}"},"text":"{\"a\":\"{{dataJsonString}}\"}"}`}, bodies())
+}

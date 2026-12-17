@@ -98,8 +98,11 @@ func (p *Provider) Send(message, CliFormat string) error {
 
 			// Replace the "{{dataJsonString}}" substring in the custom format with the escaped JSON string
 			msg = utils.FormatMessageWith(message, format, p.counter, func(format, msg string) string {
-				format = replaceDataJSON(format, msg)
-				return strings.ReplaceAll(format, "{{dataJsonString}}", dataJsonString)
+				parts := strings.Split(format, "{{dataJsonString}}")
+				for i := range parts {
+					parts[i] = replaceDataJSON(parts[i], msg)
+				}
+				return strings.Join(parts, dataJsonString)
 			})
 		} else {
 			// Otherwise, use the original message
