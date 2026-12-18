@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -155,5 +156,30 @@ func TestSendDoesNotLeakTokenOnCrossHostRedirect(t *testing.T) {
 	}
 	if leaked != "" {
 		t.Fatalf("gotify token sent to another host: %q", leaked)
+	}
+}
+
+func TestSendStopsAfterTenRedirects(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		http.Redirect(w, r, "/message", http.StatusTemporaryRedirect)
+	}))
+	defer srv.Close()
+
+	u, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, port, err := net.SplitHostPort(u.Host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := &Options{GotifyHost: host, GotifyPort: port, GotifyToken: "secret-token", GotifyDisableTLS: true}
+	if err := opts.send("hello"); err == nil {
+		t.Fatal("expected redirect limit error")
+	}
+	if got := hits.Load(); got != 10 {
+		t.Fatalf("expected 10 requests before stopping, got %d", got)
 	}
 }

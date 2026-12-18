@@ -45,9 +45,14 @@ func New(options []*Options, ids []string) (*Provider, error) {
 	return provider, nil
 }
 
-// teamsHTTPClient posts Power Automate workflow messages. Office 365 connector
-// webhooks still go through shoutrrr.
-var teamsHTTPClient = &http.Client{Timeout: 15 * time.Second}
+// teamsHTTPClient builds an HTTP client for Power Automate workflow messages
+// using http.DefaultClient.Transport so -proxy and -rate-limit apply.
+func teamsHTTPClient() *http.Client {
+	return &http.Client{
+		Timeout:   15 * time.Second,
+		Transport: http.DefaultClient.Transport,
+	}
+}
 
 func (p *Provider) Send(message, CliFormat string) error {
 	var teamsErr error
@@ -117,13 +122,17 @@ func sendWorkflow(pr *Options, msg string) error {
 	if err != nil {
 		return errors.Wrapf(err, "failed to encode workflow teams notification for id: %s", pr.ID)
 	}
-	resp, err := teamsHTTPClient.Post(pr.TeamsWebHookURL, "application/json", bytes.NewReader(payload))
+	resp, err := teamsHTTPClient().Post(pr.TeamsWebHookURL, "application/json", bytes.NewReader(payload))
 	if err != nil {
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) && urlErr.Err != nil {
+			err = urlErr.Err
+		}
 		return errors.Wrapf(err, "failed to send workflow teams notification for id: %s", pr.ID)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	_, _ = io.Copy(io.Discard, resp.Body)
-	if resp.StatusCode != http.StatusAccepted {
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		return errors.Errorf("failed to send workflow teams notification for id: %s, got status code: %d", pr.ID, resp.StatusCode)
 	}
 	return nil

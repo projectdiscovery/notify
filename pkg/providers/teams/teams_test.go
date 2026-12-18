@@ -2,6 +2,7 @@ package teams
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -86,5 +87,44 @@ func TestSendRejectsUnsupportedURLWithoutPanic(t *testing.T) {
 	err := provider.Send("hello", "")
 	if err == nil || !strings.Contains(err.Error(), "unsupported webhook url") {
 		t.Fatalf("err %v", err)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+func TestSendWorkflowAccepts200UsesDefaultTransportAndRedactsURL(t *testing.T) {
+	okServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer okServer.Close()
+
+	provider := &Provider{Teams: []*Options{{
+		ID:              "one",
+		TeamsWebHookURL: okServer.URL + "/workflows/abc/triggers/manual/paths/invoke?sig=secret-sig",
+	}}}
+	if err := provider.Send("hello", ""); err != nil {
+		t.Fatalf("expected 200 OK to succeed, got: %v", err)
+	}
+
+	orig := http.DefaultClient.Transport
+	defer func() { http.DefaultClient.Transport = orig }()
+
+	var usedCustom bool
+	http.DefaultClient.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		usedCustom = true
+		return nil, errors.New("dial failed")
+	})
+
+	err := provider.Send("hello", "")
+	if !usedCustom {
+		t.Fatal("workflow request did not use http.DefaultClient.Transport")
+	}
+	if err == nil {
+		t.Fatal("expected transport error")
+	}
+	if strings.Contains(err.Error(), "secret-sig") {
+		t.Fatalf("error leaked signed webhook URL: %v", err)
 	}
 }

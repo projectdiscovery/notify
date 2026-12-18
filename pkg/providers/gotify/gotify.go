@@ -81,6 +81,9 @@ type errorResponse struct {
 // gotifyCheckRedirect follows redirects on the configured host, including
 // HTTP to HTTPS, and stops before the Gotify token is sent to another host.
 func gotifyCheckRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
 	if len(via) == 0 || req.URL == nil || via[0].URL == nil {
 		return nil
 	}
