@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/pkg/errors"
@@ -77,6 +78,21 @@ type errorResponse struct {
 	Description string `json:"errorDescription"`
 }
 
+// gotifyCheckRedirect follows redirects on the configured host, including
+// HTTP to HTTPS, and stops before the Gotify token is sent to another host.
+func gotifyCheckRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	if len(via) == 0 || req.URL == nil || via[0].URL == nil {
+		return nil
+	}
+	if !strings.EqualFold(req.URL.Hostname(), via[0].URL.Hostname()) {
+		return http.ErrUseLastResponse
+	}
+	return nil
+}
+
 // send talks to the Gotify API directly because shoutrrr only accepts the
 // legacy 15-char tokens and rejects the "gtfya." tokens issued by Gotify 3.
 func (o *Options) send(msg string) error {
@@ -102,7 +118,8 @@ func (o *Options) send(msg string) error {
 	req.Header.Set("X-Gotify-Key", o.GotifyToken)
 
 	client := &http.Client{
-		Timeout: 10 * time.Second,
+		Timeout:       10 * time.Second,
+		CheckRedirect: gotifyCheckRedirect,
 		// Gotify's default config redirects HTTP to HTTPS, so with TLS disabled the
 		// redirect target is usually unverifiable; shoutrrr skipped verification too.
 		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: o.GotifyDisableTLS}},
