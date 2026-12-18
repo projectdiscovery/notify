@@ -2,7 +2,6 @@ package runner
 
 import (
 	"bufio"
-	"crypto/tls"
 	"io"
 	"log"
 	"net/http"
@@ -105,9 +104,6 @@ func (r *Runner) Run() error {
 			defaultTransport = &http.Transport{
 				Proxy:             http.ProxyURL(proxyurl),
 				ForceAttemptHTTP2: true,
-				TLSClientConfig: &tls.Config{
-					InsecureSkipVerify: true,
-				},
 			}
 		}
 	}
