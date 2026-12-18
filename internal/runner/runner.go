@@ -14,6 +14,8 @@ import (
 	"github.com/pkg/errors"
 	"gopkg.in/yaml.v3"
 
+	"go.uber.org/multierr"
+
 	"github.com/projectdiscovery/gologger"
 	"github.com/projectdiscovery/notify/pkg/providers"
 	"github.com/projectdiscovery/notify/pkg/types"
@@ -101,10 +103,9 @@ func (r *Runner) Run() error {
 		if err != nil || proxyurl == nil {
 			gologger.Warning().Msgf("supplied proxy '%s' is not valid", r.options.Proxy)
 		} else {
-			defaultTransport = &http.Transport{
-				Proxy:             http.ProxyURL(proxyurl),
-				ForceAttemptHTTP2: true,
-			}
+			// keep certificate verification: provider requests carry tokens
+			defaultTransport = defaultTransport.Clone()
+			defaultTransport.Proxy = http.ProxyURL(proxyurl)
 		}
 	}
 
@@ -149,19 +150,19 @@ func (r *Runner) Run() error {
 
 	br.Split(splitter)
 
-	var sendErr error
+	var sendErrs []error
 	for br.Scan() {
 		msg := br.Text()
 		if err := r.sendMessage(msg); err != nil {
-			// the send failure is already logged by the providers client;
-			// keep delivering the remaining messages and report it at the end
-			sendErr = err
+			sendErrs = append(sendErrs, err)
 		}
 	}
-	if err := br.Err(); err != nil {
-		return err
-	}
-	return sendErr
+	// A provider failure reaches the caller even when another provider
+	// delivered the message, so a run that failed for any provider exits
+	// non-zero, not only a run that reached no one. The errors are combined
+	// once here instead of appended to a growing list on every message, which
+	// copies that list each time a message produces more than one failure.
+	return multierr.Combine(append(sendErrs, br.Err())...)
 }
 
 func (r *Runner) sendMessage(msg string) error {

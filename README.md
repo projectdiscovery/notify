@@ -114,10 +114,11 @@ discord:
 telegram:
   - id: "tel"
     telegram_api_key: "XXXXXXXXXXXX"
-    telegram_chat_id: "XXXXXXXX"
-    telegram_thread_id: "YYYYYYYYYY" # Optional: The message thread ID to send messages to (https://www.shoutrrr.com/services/telegram/#message-threads)
+    telegram_chat_id: "XXXXXXXX" # Optional topic id XXXXXXXX:Y
+    telegram_thread_id: "YYYY" # optional forum topic / thread ID
     telegram_format: "{{data}}"
     telegram_parsemode: "Markdown" # None/Markdown/MarkdownV2/HTML (https://core.telegram.org/bots/api#formatting-options)
+    telegram_preview: false # set true to enable link previews
 
 pushover:
   - id: "push"
