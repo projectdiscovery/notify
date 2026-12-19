@@ -108,7 +108,7 @@ func sameGotifyOrigin(from, to *url.URL) bool {
 	case fromScheme == toScheme:
 		return fromPort == toPort
 	case fromScheme == "http" && toScheme == "https":
-		// Gotify's own HTTP to HTTPS redirect, or one to the same port.
+		// A reverse proxy's HTTP to HTTPS redirect, or one to the same port.
 		return fromPort == toPort || (fromPort == "80" && toPort == "443")
 	default:
 		// HTTPS to HTTP would send the token in clear text.
