@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -78,8 +79,10 @@ type errorResponse struct {
 	Description string `json:"errorDescription"`
 }
 
-// gotifyCheckRedirect follows redirects on the configured host, including
-// HTTP to HTTPS, and stops before the Gotify token is sent to another host.
+// gotifyCheckRedirect follows redirects on the configured host and port, and
+// the default HTTP to HTTPS upgrade (port 80 to 443) of that host. It stops
+// before the Gotify token is sent to another host, another port or over a
+// downgrade from HTTPS to HTTP.
 func gotifyCheckRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) >= 10 {
 		return errors.New("stopped after 10 redirects")
@@ -87,10 +90,44 @@ func gotifyCheckRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) == 0 || req.URL == nil || via[0].URL == nil {
 		return nil
 	}
-	if !strings.EqualFold(req.URL.Hostname(), via[0].URL.Hostname()) {
+	if !sameGotifyOrigin(via[0].URL, req.URL) {
 		return http.ErrUseLastResponse
 	}
 	return nil
+}
+
+// sameGotifyOrigin reports whether a redirect from "from" to "to" may carry
+// the Gotify token.
+func sameGotifyOrigin(from, to *url.URL) bool {
+	if !strings.EqualFold(from.Hostname(), to.Hostname()) {
+		return false
+	}
+	fromScheme, toScheme := strings.ToLower(from.Scheme), strings.ToLower(to.Scheme)
+	fromPort, toPort := effectivePort(from), effectivePort(to)
+	switch {
+	case fromScheme == toScheme:
+		return fromPort == toPort
+	case fromScheme == "http" && toScheme == "https":
+		// Gotify's own HTTP to HTTPS redirect, or one to the same port.
+		return fromPort == toPort || (fromPort == "80" && toPort == "443")
+	default:
+		// HTTPS to HTTP would send the token in clear text.
+		return false
+	}
+}
+
+// effectivePort returns the port of u, or the default port of its scheme.
+func effectivePort(u *url.URL) string {
+	if port := u.Port(); port != "" {
+		return port
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "https":
+		return "443"
+	case "http":
+		return "80"
+	}
+	return ""
 }
 
 // send talks to the Gotify API directly because shoutrrr only accepts the
