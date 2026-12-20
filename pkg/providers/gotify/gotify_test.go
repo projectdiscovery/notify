@@ -104,26 +104,69 @@ func TestSendErrorStatus(t *testing.T) {
 }
 
 func TestGotifyCheckRedirect(t *testing.T) {
-	viaReq, err := http.NewRequest(http.MethodPost, "https://gotify.example/message", nil)
-	if err != nil {
-		t.Fatal(err)
+	for _, tc := range []struct {
+		from, to string
+		follow   bool
+	}{
+		{"https://gotify.example/message", "https://Gotify.Example/message", true},
+		{"http://gotify.example:8080/message", "http://gotify.example:8080/other", true},
+		{"http://gotify.example/message", "https://gotify.example/message", true},
+		{"http://gotify.example:80/message", "https://gotify.example:443/message", true},
+		{"http://gotify.example:8080/message", "https://gotify.example:8080/message", true},
+		{"https://gotify.example/message", "https://attacker.example/message", false},
+		{"https://gotify.example/message", "https://gotify.example:8443/message", false},
+		{"http://gotify.example:8080/message", "http://gotify.example:9090/message", false},
+		{"http://gotify.example:8080/message", "https://gotify.example/message", false},
+		{"https://gotify.example/message", "http://gotify.example/message", false},
+		{"https://gotify.example:8443/message", "http://gotify.example:8443/message", false},
+	} {
+		viaReq, err := http.NewRequest(http.MethodPost, tc.from, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, err := http.NewRequest(http.MethodGet, tc.to, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = gotifyCheckRedirect(req, []*http.Request{viaReq})
+		if tc.follow && err != nil {
+			t.Errorf("%s -> %s was rejected: %v", tc.from, tc.to, err)
+		}
+		if !tc.follow && err != http.ErrUseLastResponse {
+			t.Errorf("%s -> %s returned %v, want http.ErrUseLastResponse", tc.from, tc.to, err)
+		}
 	}
-	via := []*http.Request{viaReq}
+}
 
-	sameHost, err := http.NewRequest(http.MethodGet, "http://Gotify.Example/message", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := gotifyCheckRedirect(sameHost, via); err != nil {
-		t.Fatalf("same host redirect was rejected: %v", err)
-	}
+func TestSendDoesNotLeakTokenToAnotherPort(t *testing.T) {
+	var leaked string
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		leaked = r.Header.Get("X-Gotify-Key")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer other.Close()
 
-	otherHost, err := http.NewRequest(http.MethodGet, "https://attacker.example/message", nil)
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+"/message", http.StatusTemporaryRedirect)
+	}))
+	defer origin.Close()
+
+	// both servers listen on 127.0.0.1, so the redirect keeps the host and
+	// changes only the port
+	u, err := url.Parse(origin.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := gotifyCheckRedirect(otherHost, via); err != http.ErrUseLastResponse {
-		t.Fatalf("cross-host redirect returned %v", err)
+	host, port, err := net.SplitHostPort(u.Host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := &Options{GotifyHost: host, GotifyPort: port, GotifyToken: "secret-token", GotifyDisableTLS: true}
+	if err := opts.send("hello"); err == nil {
+		t.Fatal("redirect to another port was followed")
+	}
+	if leaked != "" {
+		t.Fatalf("gotify token sent to another port: %q", leaked)
 	}
 }
 
