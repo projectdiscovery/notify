@@ -165,14 +165,14 @@ func newCustomClient(headers map[string]string) *http.Client {
 // API key, to another server. Such a redirect is returned as the response
 // and reported as a failed notification.
 func sameOriginRedirect(req *http.Request, via []*http.Request) error {
-	if len(via) >= 10 {
-		return errors.New("stopped after 10 redirects")
-	}
-	if len(via) == 0 || req.URL == nil || via[0].URL == nil {
+	if len(via) == 0 {
 		return nil
 	}
-	if !sameOrigin(via[0].URL, req.URL) {
+	if req.URL != nil && via[0].URL != nil && !sameOrigin(via[0].URL, req.URL) {
 		return http.ErrUseLastResponse
+	}
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
 	}
 	return nil
 }
