@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"text/template"
+	"time"
 
 	"github.com/Masterminds/sprig"
 	"github.com/pkg/errors"
@@ -15,7 +17,6 @@ import (
 
 	"github.com/projectdiscovery/gologger"
 	"github.com/projectdiscovery/notify/pkg/utils"
-	"github.com/projectdiscovery/notify/pkg/utils/httpreq"
 	sliceutil "github.com/projectdiscovery/utils/slice"
 )
 
@@ -127,7 +128,7 @@ func (p *Provider) Send(message, CliFormat string) error {
 			r.Header.Set(k, v)
 		}
 
-		resp, err := httpreq.NewClient().Do(r)
+		resp, err := newCustomClient(pr.CustomHeaders).Do(r)
 		if err != nil {
 			err = errors.Wrap(err, fmt.Sprintf("failed to send custom notification for id: %s: %s", pr.ID, msg))
 			CustomErr = multierr.Append(CustomErr, err)
@@ -142,4 +143,62 @@ func (p *Provider) Send(message, CliFormat string) error {
 		gologger.Verbose().Msgf("custom notification sent for id: %s: %s", pr.ID, msg)
 	}
 	return CustomErr
+}
+
+// newCustomClient returns the client for one webhook. It uses
+// http.DefaultClient.Transport so -proxy and -rate-limit apply.
+func newCustomClient(headers map[string]string) *http.Client {
+	client := &http.Client{
+		Transport: http.DefaultClient.Transport,
+		Timeout:   10 * time.Second,
+	}
+	if len(headers) > 0 {
+		client.CheckRedirect = sameOriginRedirect
+	}
+	return client
+}
+
+// sameOriginRedirect follows redirects that stay on the webhook's origin,
+// plus the usual HTTP to HTTPS upgrade on the same host. net/http copies
+// custom headers to every redirect target and drops only Authorization and
+// Cookie, so a redirect elsewhere would hand the custom headers, often an
+// API key, to another server. Such a redirect is returned as the response
+// and reported as a failed notification.
+func sameOriginRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) == 0 {
+		return nil
+	}
+	if req.URL != nil && via[0].URL != nil && !sameOrigin(via[0].URL, req.URL) {
+		return http.ErrUseLastResponse
+	}
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	return nil
+}
+
+func sameOrigin(from, to *url.URL) bool {
+	if !strings.EqualFold(from.Hostname(), to.Hostname()) {
+		return false
+	}
+	fromScheme, toScheme := strings.ToLower(from.Scheme), strings.ToLower(to.Scheme)
+	fromPort, toPort := effectivePort(from), effectivePort(to)
+	if fromScheme == toScheme {
+		return fromPort == toPort
+	}
+	// the standard upgrade from plain HTTP on port 80 to HTTPS on port 443
+	return fromScheme == "http" && toScheme == "https" && fromPort == "80" && toPort == "443"
+}
+
+func effectivePort(u *url.URL) string {
+	if port := u.Port(); port != "" {
+		return port
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "https":
+		return "443"
+	case "http":
+		return "80"
+	}
+	return ""
 }
