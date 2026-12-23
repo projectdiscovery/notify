@@ -138,12 +138,12 @@ github.com/projectdiscovery/blackrock v0.0.4 h1:xFqk3gqbLDfJuqfpTer+rtwz3q7JLnz/
 github.com/projectdiscovery/blackrock v0.0.4/go.mod h1:ANUtjDfaVrqB453bzToU+YB4cUbvBRpLvEwoWIwlTss=
 github.com/projectdiscovery/goflags v0.2.5 h1:w9Y3PQS1e0A7+GqdnJ+D/BalFfTvHTZzxwadLy4vSRk=
 github.com/projectdiscovery/goflags v0.2.5/go.mod h1:2S18AoVEC/hhXQvX6UPCj1fzM/pgI1rRuspH6PIsf+A=
-github.com/projectdiscovery/gologger v1.1.79 h1:Mz80ewJZ9amj8wCT7z3iU++hhJn+0HOSbcZCjplkPU4=
-github.com/projectdiscovery/gologger v1.1.79/go.mod h1:sSBLyMr4fyMvmqMZQoYY1OB66+imjAfH79yC8Iqn524=
+github.com/projectdiscovery/gologger v1.1.80 h1:6p+cg3Kw9Y3BS22HW63jlOUQ3GiYgaMDKZ02PmvEmbs=
+github.com/projectdiscovery/gologger v1.1.80/go.mod h1:NbKMqx/EtveQxkQyDPCWteNwFFPdISgrQ0EOl/ax+0U=
 github.com/projectdiscovery/machineid v0.0.0-20250715113114-c77eb3567582 h1:eR+0HE//Ciyfwy3HC7fjRyKShSJHYoX2Pv7pPshjK/Q=
 github.com/projectdiscovery/machineid v0.0.0-20250715113114-c77eb3567582/go.mod h1:3G3BRKui7nMuDFAZKR/M2hiOLtaOmyukT20g88qRQjI=
-github.com/projectdiscovery/utils v0.12.0 h1:C+aNE9I1FQkRSPjeCcsSp8g0cNpmO9stT0H/dLqeI1A=
-github.com/projectdiscovery/utils v0.12.0/go.mod h1:igOy3iQbs39amFkuMyqYrV9mldXcqt+kUrzr4JEdZtc=
+github.com/projectdiscovery/utils v0.12.1 h1:rlvUSrG3YGeTDna1hPjjUOHNzZkcCbJSv7PsqAl3UGc=
+github.com/projectdiscovery/utils v0.12.1/go.mod h1:kQcLalb3gw2squQOAVCwjgNcytSQxFTPD960Sb5xF1k=
 github.com/rivo/uniseg v0.1.0/go.mod h1:J6wj4VEh+S6ZtnVlnTBMWIodfgj8LQOQFoIToxlJtxc=
 github.com/rivo/uniseg v0.2.0/go.mod h1:J6wj4VEh+S6ZtnVlnTBMWIodfgj8LQOQFoIToxlJtxc=
 github.com/rivo/uniseg v0.4.7 h1:WUdvkW8uEhrYfLC4ZzdpI2ztxP1I582+49Oc5Mq64VQ=
