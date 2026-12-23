@@ -10,8 +10,8 @@ require (
 	github.com/oriser/regroup v0.0.0-20210730155327-fca8d7531263
 	github.com/pkg/errors v0.9.1
 	github.com/projectdiscovery/goflags v0.2.5
-	github.com/projectdiscovery/gologger v1.1.79
-	github.com/projectdiscovery/utils v0.12.0
+	github.com/projectdiscovery/gologger v1.1.80
+	github.com/projectdiscovery/utils v0.12.1
 	github.com/stretchr/testify v1.12.1
 	go.uber.org/multierr v1.11.0
 	go.uber.org/ratelimit v0.3.0
