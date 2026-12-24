@@ -2,6 +2,7 @@ package discord
 
 import (
 	"fmt"
+	"net/url"
 
 	"github.com/containrrr/shoutrrr"
 	"github.com/oriser/regroup"
@@ -72,12 +73,12 @@ func (p *Provider) Send(message, CliFormat string) error {
 			webhookID, webhookToken := matchedGroups["webhook_identifier"], matchedGroups["webhook_token"]
 
 			//Reference: https://containrrr.dev/shoutrrr/v0.6/getting-started/
-			url := fmt.Sprintf("discord://%s@%s?username=%s&avatarurl=%s&splitlines=no",
+			webhookURL := fmt.Sprintf("discord://%s@%s?username=%s&avatarurl=%s&splitlines=no",
 				webhookToken,
 				webhookID,
-				pr.DiscordWebHookUsername,
-				pr.DiscordWebHookAvatarURL)
-			if err := shoutrrr.Send(url, msg); err != nil {
+				url.QueryEscape(pr.DiscordWebHookUsername),
+				url.QueryEscape(pr.DiscordWebHookAvatarURL))
+			if err := shoutrrr.Send(webhookURL, msg); err != nil {
 				errs = append(errs, errors.Wrapf(err, "failed to send discord notification for id: %s ", pr.ID))
 			}
 		}
