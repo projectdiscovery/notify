@@ -50,8 +50,10 @@ func (c *Client) Post(url string, requestBody interface{}, headers http.Header, 
 		return fmt.Errorf("error creating request: %v", err)
 	}
 
-	for key, val := range headers {
-		req.Header.Set(key, val[0])
+	for key, vals := range headers {
+		for _, v := range vals {
+			req.Header.Add(key, v)
+		}
 	}
 
 	res, err := c.httpClient.Do(req)

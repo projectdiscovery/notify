@@ -10,8 +10,10 @@ import (
 
 const notionApiUrl string = "https://api.notion.com/v1/"
 
+var notionBaseURL = notionApiUrl
+
 func (options *Options) CreatePage(page Page) error {
-	url := strings.Join([]string{notionApiUrl, "pages/"}, "")
+	url := strings.Join([]string{notionBaseURL, "pages/"}, "")
 	apiKey := options.NotionAPIKey
 	body := APIRequest{
 		Parent:     map[string]interface{}{"database_id": page.ParentId},
@@ -30,6 +32,9 @@ func (options *Options) CreatePage(page Page) error {
 	err := httpreq.NewClient().Post(url, &body, headers, &response)
 	if err != nil {
 		return err
+	}
+	if response == nil {
+		return fmt.Errorf("error while sending notion message: empty response")
 	}
 	if response.Object != "page" {
 		return fmt.Errorf("error while sending notion message: %s ", response.Message)

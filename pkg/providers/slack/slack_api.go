@@ -9,6 +9,8 @@ import (
 
 const SlackPostMessageAPI = "https://slack.com/api/chat.postMessage"
 
+var slackPostMessageAPI = SlackPostMessageAPI
+
 func (options *Options) SendThreaded(message string) error {
 
 	payload := APIRequest{
@@ -24,9 +26,12 @@ func (options *Options) SendThreaded(message string) error {
 
 	var response *APIResponse
 
-	err := httpreq.NewClient().Post(SlackPostMessageAPI, &payload, headers, &response)
+	err := httpreq.NewClient().Post(slackPostMessageAPI, &payload, headers, &response)
 	if err != nil {
 		return err
+	}
+	if response == nil {
+		return fmt.Errorf("error while sending slack message: empty response")
 	}
 	if !response.Ok {
 		return fmt.Errorf("error while sending slack message: %s ", response.Error)

@@ -29,6 +29,26 @@ func TestPostClosesResponseBody(t *testing.T) {
 	require.True(t, closed.Load(), "the response body was left open")
 }
 
+func TestPostEmptyAndMultiValueHeaders(t *testing.T) {
+	var got http.Header
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Clone()
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	headers := http.Header{
+		"X-Empty": {},
+		"X-Nil":   nil,
+		"X-Multi": {"first", "second"},
+	}
+	var out map[string]any
+	require.NoError(t, NewClient().Post(srv.URL, map[string]string{"a": "b"}, headers, &out))
+	require.Equal(t, []string{"first", "second"}, got.Values("X-Multi"))
+	require.Empty(t, got.Values("X-Empty"))
+	require.Empty(t, got.Values("X-Nil"))
+}
+
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
