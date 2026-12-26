@@ -3,6 +3,7 @@ package notion
 import (
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -71,5 +72,26 @@ func TestSendSucceedsOnCreatedPage(t *testing.T) {
 	}
 	if sent.Method != http.MethodPost || sent.URL.Path != "/v1/pages/" {
 		t.Errorf("got %s %s, want POST /v1/pages/", sent.Method, sent.URL.Path)
+	}
+}
+
+func TestCreatePageNullResponse(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte("null"))
+	}))
+	t.Cleanup(srv.Close)
+
+	orig := notionBaseURL
+	notionBaseURL = srv.URL + "/"
+	t.Cleanup(func() { notionBaseURL = orig })
+
+	opts := &Options{ID: "notion", NotionAPIKey: "key", NotionDatabaseId: "db"}
+	err := opts.CreatePage(opts.CreateNormalText("hello"))
+	if err == nil {
+		t.Fatal("expected error on null response")
+	}
+	if !strings.Contains(err.Error(), "empty response") {
+		t.Fatalf("unexpected error: %v", err)
 	}
 }
