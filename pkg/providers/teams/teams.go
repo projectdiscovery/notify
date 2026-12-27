@@ -49,9 +49,57 @@ func New(options []*Options, ids []string) (*Provider, error) {
 // using http.DefaultClient.Transport so -proxy and -rate-limit apply.
 func teamsHTTPClient() *http.Client {
 	return &http.Client{
-		Timeout:   15 * time.Second,
-		Transport: http.DefaultClient.Transport,
+		Timeout:       15 * time.Second,
+		Transport:     http.DefaultClient.Transport,
+		CheckRedirect: teamsCheckRedirect,
 	}
+}
+
+// teamsCheckRedirect follows redirects on the configured webhook origin, but
+// not to another host or port. The workflow URL carries a signed query string,
+// and net/http puts the previous URL in the Referer header of the next request.
+func teamsCheckRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) == 0 {
+		return nil
+	}
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	if req.URL != nil && via[0].URL != nil && !sameTeamsOrigin(via[0].URL, req.URL) {
+		return http.ErrUseLastResponse
+	}
+	return nil
+}
+
+// sameTeamsOrigin reports whether a redirect from "from" to "to" may keep the
+// signed workflow URL out of another server's Referer header.
+func sameTeamsOrigin(from, to *url.URL) bool {
+	if !strings.EqualFold(from.Hostname(), to.Hostname()) {
+		return false
+	}
+	fromScheme, toScheme := strings.ToLower(from.Scheme), strings.ToLower(to.Scheme)
+	fromPort, toPort := effectiveTeamsPort(from), effectiveTeamsPort(to)
+	switch {
+	case fromScheme == toScheme:
+		return fromPort == toPort
+	case fromScheme == "http" && toScheme == "https":
+		return fromPort == toPort || (fromPort == "80" && toPort == "443")
+	default:
+		return false
+	}
+}
+
+func effectiveTeamsPort(u *url.URL) string {
+	if port := u.Port(); port != "" {
+		return port
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "https":
+		return "443"
+	case "http":
+		return "80"
+	}
+	return ""
 }
 
 func (p *Provider) Send(message, CliFormat string) error {

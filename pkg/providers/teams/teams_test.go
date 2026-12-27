@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -126,5 +127,58 @@ func TestSendWorkflowAccepts200UsesDefaultTransportAndRedactsURL(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "secret-sig") {
 		t.Fatalf("error leaked signed webhook URL: %v", err)
+	}
+}
+
+func TestWorkflowRedirectDoesNotSendSignedURLElsewhere(t *testing.T) {
+	var hits atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer other.Close()
+
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+"/workflows/elsewhere", http.StatusTemporaryRedirect)
+	}))
+	defer origin.Close()
+
+	provider := &Provider{Teams: []*Options{{
+		ID:              "one",
+		TeamsWebHookURL: origin.URL + "/workflows/abc/triggers/manual/paths/invoke?sig=secret-sig",
+	}}}
+	err := provider.Send("hello", "")
+	if err == nil {
+		t.Fatal("expected a redirect to another origin to be rejected")
+	}
+	if hits.Load() != 0 {
+		t.Fatal("the signed workflow URL was sent to another origin")
+	}
+	if strings.Contains(err.Error(), "secret-sig") {
+		t.Fatalf("error leaked signed webhook URL: %v", err)
+	}
+}
+
+func TestWorkflowRedirectWithinOriginIsFollowed(t *testing.T) {
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/workflows/start" {
+			http.Redirect(w, r, "/workflows/end", http.StatusTemporaryRedirect)
+			return
+		}
+		hits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	provider := &Provider{Teams: []*Options{{
+		ID:              "one",
+		TeamsWebHookURL: server.URL + "/workflows/start",
+	}}}
+	if err := provider.Send("hello", ""); err != nil {
+		t.Fatalf("same-origin redirect failed: %v", err)
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("redirect target got %d requests, want 1", hits.Load())
 	}
 }
