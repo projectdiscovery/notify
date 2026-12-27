@@ -78,6 +78,12 @@ func New(providerOptions *ProviderOptions, options *types.Options) (*Client, err
 		}
 	}
 
+	// -id used to be lowercased, so "-id RECON" selected an entry named
+	// "recon". An id that matches no entry as typed still does that.
+	if len(options.IDs) > 0 {
+		options.IDs = client.lowercaseUnknownIDs(options.IDs)
+	}
+
 	if providerOptions.Slack != nil && (len(options.Providers) == 0 || sliceutil.Contains(options.Providers, "slack")) {
 
 		provider, err := slack.New(providerOptions.Slack, options.IDs)
@@ -259,6 +265,20 @@ func (p *Client) unknownIDs(requested []string) []string {
 		}
 	}
 	return unknown
+}
+
+// lowercaseUnknownIDs replaces each id that no configured entry uses with its
+// lowercase form when an entry uses that one.
+func (p *Client) lowercaseUnknownIDs(ids []string) []string {
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = id
+		lower := strings.ToLower(id)
+		if lower != id && len(p.unknownIDs([]string{id})) > 0 && len(p.unknownIDs([]string{lower})) == 0 {
+			out[i] = lower
+		}
+	}
+	return out
 }
 
 func (p *Client) Send(message string) error {
