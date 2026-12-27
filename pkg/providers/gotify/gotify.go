@@ -130,6 +130,42 @@ func effectivePort(u *url.URL) string {
 	return ""
 }
 
+// gotifyHTTPClient builds the client for a Gotify send. It reuses the
+// runner's transport so -proxy and -rate-limit apply, while keeping the
+// historical TLS skip-verify behavior when TLS is disabled.
+func gotifyHTTPClient(o *Options) *http.Client {
+	transport := http.DefaultClient.Transport
+	if transport == nil {
+		transport = http.DefaultTransport
+	}
+	if o.GotifyDisableTLS {
+		throttled, isThrottled := transport.(*utils.ThrottledTransport)
+		base := transport
+		if isThrottled {
+			base = throttled.Base()
+		}
+		if baseTransport, ok := base.(*http.Transport); ok {
+			clone := baseTransport.Clone()
+			if clone.TLSClientConfig == nil {
+				clone.TLSClientConfig = &tls.Config{}
+			} else {
+				clone.TLSClientConfig = clone.TLSClientConfig.Clone()
+			}
+			clone.TLSClientConfig.InsecureSkipVerify = true
+			if isThrottled {
+				transport = throttled.WithBase(clone)
+			} else {
+				transport = clone
+			}
+		}
+	}
+	return &http.Client{
+		Timeout:       10 * time.Second,
+		CheckRedirect: gotifyCheckRedirect,
+		Transport:     transport,
+	}
+}
+
 // send talks to the Gotify API directly because shoutrrr only accepts the
 // legacy 15-char tokens and rejects the "gtfya." tokens issued by Gotify 3.
 func (o *Options) send(msg string) error {
@@ -154,14 +190,7 @@ func (o *Options) send(msg string) error {
 	// A header keeps the token out of URLs, which end up in proxy and server logs.
 	req.Header.Set("X-Gotify-Key", o.GotifyToken)
 
-	client := &http.Client{
-		Timeout:       10 * time.Second,
-		CheckRedirect: gotifyCheckRedirect,
-		// Gotify's default config redirects HTTP to HTTPS, so with TLS disabled the
-		// redirect target is usually unverifiable; shoutrrr skipped verification too.
-		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: o.GotifyDisableTLS}},
-	}
-	resp, err := client.Do(req)
+	resp, err := gotifyHTTPClient(o).Do(req)
 	if err != nil {
 		return err
 	}

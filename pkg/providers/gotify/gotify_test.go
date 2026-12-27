@@ -2,6 +2,7 @@ package gotify
 
 import (
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,10 @@ import (
 	"sync/atomic"
 	"testing"
 )
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
 
 func newTestServer(t *testing.T, status int, got *http.Request, body *messageRequest) *Options {
 	t.Helper()
@@ -224,5 +229,30 @@ func TestSendStopsAfterTenRedirects(t *testing.T) {
 	}
 	if got := hits.Load(); got != 10 {
 		t.Fatalf("expected 10 requests before stopping, got %d", got)
+	}
+}
+
+func TestSendUsesDefaultClientTransport(t *testing.T) {
+	orig := http.DefaultClient.Transport
+	t.Cleanup(func() { http.DefaultClient.Transport = orig })
+
+	var used bool
+	http.DefaultClient.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		used = true
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Status:     "200 OK",
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader("{}")),
+			Request:    req,
+		}, nil
+	})
+
+	opts := &Options{GotifyHost: "gotify.example", GotifyPort: "8080", GotifyToken: "secret-token", GotifyDisableTLS: true}
+	if err := opts.send("hello"); err != nil {
+		t.Fatalf("send: %s", err)
+	}
+	if !used {
+		t.Fatal("gotify request did not use http.DefaultClient.Transport")
 	}
 }
