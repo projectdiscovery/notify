@@ -53,7 +53,7 @@ func readConfig() {
 	set.StringVarP(&options.ProviderConfig, "provider-config", "pc", "", "provider config path (default: $HOME/.config/notify/provider-config.yaml)")
 	set.StringVarP(&options.Data, "data", "i", "", "input file to send for notify")
 	set.StringSliceVarP(&options.Providers, "provider", "p", []string{}, "provider to send the notification to (optional)", goflags.NormalizedStringSliceOptions)
-	set.StringSliceVar(&options.IDs, "id", []string{}, "id to send the notification to, case-sensitive (optional)", goflags.NormalizedOriginalStringSliceOptions)
+	set.StringSliceVar(&options.IDs, "id", []string{}, "id to send the notification to, as typed or else in lowercase (optional)", goflags.NormalizedOriginalStringSliceOptions)
 	set.IntVarP(&options.RateLimit, "rate-limit", "rl", 1, "maximum number of HTTP requests to send per second")
 	set.IntVarP(&options.Delay, "delay", "d", 0, "delay in seconds between each notification")
 	set.BoolVar(&options.Bulk, "bulk", false, "enable bulk processing")
