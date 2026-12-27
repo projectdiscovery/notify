@@ -59,7 +59,7 @@ This will display help for the tool. Here are all the switches it supports.
 | `-config`               | notify configuration file                          | `notify -config config.yaml`          |
 | `-data`                 | input file to send for notify                      | `notify -i test.txt`                  |
 | `-delay`                | delay in seconds between each notification         | `notify -d 2`                         |
-| `-id`                   | id to send the notification to (optional)          | `notify -id recon,scans`              |
+| `-id`                   | id to send to (as typed or else in lowercase)      | `notify -id recon,scans`              |
 | `-msg-format`           | add custom formatting to message                   | `notify -mf Hey {{data}}`             |
 | `-no-color`             | disable colors in output                           | `notify -nc`                          |
 | `-provider-config`      | provider config path                               | `notify -pc provider.yaml`            |
