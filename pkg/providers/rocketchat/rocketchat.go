@@ -16,6 +16,7 @@ import (
 	"github.com/projectdiscovery/notify/pkg/utils"
 	"github.com/projectdiscovery/notify/pkg/utils/httpreq"
 	sliceutil "github.com/projectdiscovery/utils/slice"
+	stringsutil "github.com/projectdiscovery/utils/strings"
 )
 
 // defaultMaxMessageLength matches Rocket.Chat's default Message_MaxAllowedSize setting.
@@ -59,7 +60,8 @@ func (p *Provider) Send(message, CliFormat string) error {
 	for _, pr := range p.Rocketchat {
 		msg := utils.FormatMessage(message, utils.SelectFormat(CliFormat, pr.RocketchatFormat), p.counter)
 
-		if !strings.HasPrefix(pr.RocketchatWebHookURL, "http://") && !strings.HasPrefix(pr.RocketchatWebHookURL, "https://") {
+		// URL schemes are case-insensitive (RFC 3986), so accept HTTP:// and HTTPS:// too.
+		if !stringsutil.HasPrefixAnyI(pr.RocketchatWebHookURL, "http://", "https://") {
 			err := errors.Wrap(fmt.Errorf("invalid rocketchat webhook URL"),
 				fmt.Sprintf("failed to send rocketchat notification for id: %s ", pr.ID))
 			rocketchatErr = multierr.Append(rocketchatErr, err)
