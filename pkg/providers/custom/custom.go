@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"text/template"
@@ -102,8 +103,16 @@ func (p *Provider) Send(message, CliFormat string) error {
 			r.Header.Set(k, v)
 		}
 
-		_, err = httpreq.NewClient().Do(r)
+		resp, err := httpreq.NewClient().Do(r)
 		if err != nil {
+			err = errors.Wrap(err, fmt.Sprintf("failed to send custom notification for id: %s: %s", pr.ID, msg))
+			CustomErr = multierr.Append(CustomErr, err)
+			continue
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			err = fmt.Errorf("unexpected status code %d", resp.StatusCode)
 			err = errors.Wrap(err, fmt.Sprintf("failed to send custom notification for id: %s: %s", pr.ID, msg))
 			CustomErr = multierr.Append(CustomErr, err)
 			continue
