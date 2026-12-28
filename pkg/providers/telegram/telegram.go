@@ -94,29 +94,96 @@ type apiResponse struct {
 	Description string `json:"description,omitempty"`
 }
 
-// chatAndThread splits the configured chat id into the id the Bot API takes and
-// the topic it belongs to. A chat id may carry its thread as `chat:thread`
-// (the form notify has always accepted), and telegram_thread_id is the same
-// thing written separately; the thread is sent as message_thread_id so the
-// message lands in the topic instead of the group's main thread.
-func (o *Options) chatAndThread() (string, int) {
-	chatID := o.TelegramChatID
-	threadID := 0
-	if base, rest, found := strings.Cut(chatID, ":"); found {
-		chatID = base
-		if n, err := strconv.Atoi(rest); err == nil {
-			threadID = n
-		}
-	}
-	if o.TelegramThreadID != "" {
-		if n, err := strconv.Atoi(o.TelegramThreadID); err == nil {
-			threadID = n
-		}
-	}
-	return chatID, threadID
+// target is one chat a message is delivered to, and the topic inside it.
+type target struct {
+	chatID   string
+	threadID int
 }
 
-// send posts one message to the Bot API.
+// targets splits telegram_chat_id into the chats to deliver to.
+//
+// A chat id may carry its topic as `chat:thread` (the form notify has always
+// accepted), and it may list several chats separated by commas, which shoutrrr's
+// channel decoder used to split and send once per chat. The embedded topic wins
+// over telegram_thread_id: a configuration that sets both has always gone to the
+// embedded topic, and sending it somewhere else would be a silent redirect of
+// every notification. A topic that is not a number is an error, not a fallback to
+// the group's main thread, because the message would land where the user did not
+// ask for it and still report success.
+func (o *Options) targets() ([]target, error) {
+	parts := strings.Split(o.TelegramChatID, ",")
+	targets := make([]target, 0, len(parts))
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			return nil, fmt.Errorf("empty chat id in %q", o.TelegramChatID)
+		}
+		chatID := part
+		thread := ""
+		embedded := false
+		if base, rest, found := strings.Cut(part, ":"); found {
+			chatID, thread, embedded = base, rest, true
+		}
+		if chatID == "" {
+			return nil, fmt.Errorf("invalid chat id %q", part)
+		}
+		if !embedded {
+			thread = o.TelegramThreadID
+		}
+		threadID := 0
+		if thread != "" {
+			parsed, err := strconv.Atoi(thread)
+			if err != nil {
+				return nil, fmt.Errorf("invalid telegram thread id %q in chat %q: %w", thread, chatID, err)
+			}
+			threadID = parsed
+		}
+		targets = append(targets, target{chatID: chatID, threadID: threadID})
+	}
+	return targets, nil
+}
+
+// redactedError reports a failure without the bot token it was made with.
+//
+// http.Client.Do puts the request URL in its error, and the Bot API carries the
+// token in that URL. The error is logged by the caller, so the token has to be
+// kept out of the message while the cause stays reachable through Unwrap.
+type redactedError struct {
+	err    error
+	secret string
+}
+
+func (e *redactedError) Error() string {
+	if e.secret == "" {
+		return e.err.Error()
+	}
+	return strings.ReplaceAll(e.err.Error(), e.secret, "[redacted]")
+}
+
+func (e *redactedError) Unwrap() error { return e.err }
+
+func redact(err error, secret string) error {
+	if err == nil {
+		return nil
+	}
+	return &redactedError{err: err, secret: secret}
+}
+
+func (o *Options) send(msg string) error {
+	targets, err := o.targets()
+	if err != nil {
+		return err
+	}
+	var errs error
+	for _, t := range targets {
+		if err := o.post(msg, t); err != nil {
+			errs = multierr.Append(errs, err)
+		}
+	}
+	return errs
+}
+
+// post sends one message to one chat.
 //
 // The request is made here rather than through shoutrrr because shoutrrr's
 // telegram service reports a message as sent when the request never reached
@@ -124,13 +191,12 @@ func (o *Options) chatAndThread() (string, int) {
 // connection) is turned into a nil error by the client it uses, so notify logged
 // a delivery that did not happen and the caller had nothing to retry. Every
 // failure below is returned.
-func (o *Options) send(msg string) error {
-	chatID, threadID := o.chatAndThread()
+func (o *Options) post(msg string, t target) error {
 	request := messageRequest{
-		ChatID:                chatID,
+		ChatID:                t.chatID,
 		Text:                  msg,
 		DisableWebPagePreview: !o.TelegramPreview,
-		MessageThreadID:       threadID,
+		MessageThreadID:       t.threadID,
 	}
 	if mode := o.TelegramParseMode; mode != "" && !strings.EqualFold(mode, "None") {
 		request.ParseMode = mode
@@ -142,13 +208,13 @@ func (o *Options) send(msg string) error {
 	endpoint := fmt.Sprintf("%s/bot%s/sendMessage", strings.TrimSuffix(apiBaseURL, "/"), o.TelegramAPIKey)
 	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
-		return err
+		return redact(err, o.TelegramAPIKey)
 	}
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := httpClient().Do(req)
 	if err != nil {
-		return err
+		return redact(err, o.TelegramAPIKey)
 	}
 	defer func() { _ = resp.Body.Close() }()
 

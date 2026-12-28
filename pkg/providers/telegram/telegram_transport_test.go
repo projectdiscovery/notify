@@ -27,6 +27,9 @@ func TestSendReportsATransportFailure(t *testing.T) {
 	err = provider.Send("test message", "")
 	require.Error(t, err, "a message that never left the machine is not a delivery")
 	require.ErrorContains(t, err, "connection refused")
+	// The transport error carries the request URL, and the Bot API puts the token
+	// in that URL. The caller logs this error.
+	require.NotContains(t, err.Error(), "123456:AAbbCCdd", "the bot token must not reach the log")
 }
 
 type roundTripFunc func(*http.Request) (*http.Response, error)

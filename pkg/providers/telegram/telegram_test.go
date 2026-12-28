@@ -125,3 +125,54 @@ func TestSendRejectsAnUnsuccessfulBody(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "message is too long")
 }
+
+// A topic that is not a number is a configuration error, not a fallback to the
+// group's main thread: the message would land where the user did not ask for it
+// and still report success.
+func TestSendRejectsAnInvalidThreadID(t *testing.T) {
+	cs := newCaptureServer(t)
+	for _, options := range []*Options{
+		{ID: "embedded", TelegramAPIKey: "token", TelegramChatID: "-1001234567890:abc"},
+		{ID: "separate", TelegramAPIKey: "token", TelegramChatID: "-1001234567890", TelegramThreadID: "abc"},
+	} {
+		err := send(t, options)
+		require.Error(t, err, "an unparseable topic is an error")
+		require.Contains(t, err.Error(), "invalid telegram thread id")
+	}
+	require.Empty(t, cs.requests, "no request is issued for an invalid topic")
+}
+
+// A chat id that carries its topic keeps it: telegram_thread_id is the topic only
+// when the chat id does not name one, which is how notify has always behaved.
+func TestSendKeepsTheEmbeddedThreadOverTheSeparateField(t *testing.T) {
+	cs := newCaptureServer(t)
+	require.NoError(t, send(t, &Options{
+		ID:               "1",
+		TelegramAPIKey:   "token",
+		TelegramChatID:   "-1001234567890:42",
+		TelegramThreadID: "99",
+	}))
+	require.Equal(t, "-1001234567890", cs.requests[0].ChatID)
+	require.Equal(t, 42, cs.requests[0].MessageThreadID)
+}
+
+// Several chats in one entry are several deliveries, which is what the comma in
+// telegram_chat_id meant before this provider built its own request.
+func TestSendDeliversToEveryCommaSeparatedChat(t *testing.T) {
+	cs := newCaptureServer(t)
+	require.NoError(t, send(t, &Options{ID: "1", TelegramAPIKey: "token", TelegramChatID: "-1001,-1002"}))
+	require.Len(t, cs.requests, 2)
+	require.Equal(t, "-1001", cs.requests[0].ChatID)
+	require.Equal(t, "-1002", cs.requests[1].ChatID)
+	require.Zero(t, cs.requests[0].MessageThreadID)
+}
+
+func TestSendDeliversToEveryCommaSeparatedChatWithItsTopic(t *testing.T) {
+	cs := newCaptureServer(t)
+	require.NoError(t, send(t, &Options{ID: "1", TelegramAPIKey: "token", TelegramChatID: "-1001:5,-1002:6"}))
+	require.Len(t, cs.requests, 2)
+	require.Equal(t, "-1001", cs.requests[0].ChatID)
+	require.Equal(t, 5, cs.requests[0].MessageThreadID)
+	require.Equal(t, "-1002", cs.requests[1].ChatID)
+	require.Equal(t, 6, cs.requests[1].MessageThreadID)
+}
