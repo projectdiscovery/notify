@@ -104,43 +104,64 @@ type target struct {
 //
 // A chat id may carry its topic as `chat:thread` (the form notify has always
 // accepted), and it may list several chats separated by commas, which shoutrrr's
-// channel decoder used to split and send once per chat. The embedded topic wins
-// over telegram_thread_id: a configuration that sets both has always gone to the
-// embedded topic, and sending it somewhere else would be a silent redirect of
-// every notification. A topic that is not a number is an error, not a fallback to
-// the group's main thread, because the message would land where the user did not
-// ask for it and still report success.
+// channel decoder used to split and send once per chat. A topic that is not a
+// number, or nothing at all after the colon, is an error rather than a fallback
+// to the group's main thread, because the message would land where the user did
+// not ask for it and still report success.
+//
+// telegram_thread_id is the topic for one chat. The provider used to append it to
+// the end of the whole entry, so `-1001,-1002` with a thread became the topic of
+// -1002 alone, and a colon anywhere in the entry dropped it altogether. Both
+// shapes are kept: a configuration that sets the field has been sending -1001 to
+// its main thread, and moving that delivery into a topic would redirect it or
+// make the API refuse it.
 func (o *Options) targets() ([]target, error) {
 	parts := strings.Split(o.TelegramChatID, ",")
 	targets := make([]target, 0, len(parts))
+	embedded := false
 	for _, part := range parts {
 		part = strings.TrimSpace(part)
 		if part == "" {
 			return nil, fmt.Errorf("empty chat id in %q", o.TelegramChatID)
 		}
-		chatID := part
-		thread := ""
-		embedded := false
-		if base, rest, found := strings.Cut(part, ":"); found {
-			chatID, thread, embedded = base, rest, true
-		}
+		chatID, thread, carries := strings.Cut(part, ":")
 		if chatID == "" {
 			return nil, fmt.Errorf("invalid chat id %q", part)
 		}
-		if !embedded {
-			thread = o.TelegramThreadID
-		}
-		threadID := 0
-		if thread != "" {
-			parsed, err := strconv.Atoi(thread)
-			if err != nil {
-				return nil, fmt.Errorf("invalid telegram thread id %q in chat %q: %w", thread, chatID, err)
+		one := target{chatID: chatID}
+		if carries {
+			if thread == "" {
+				return nil, fmt.Errorf("empty telegram thread id in chat %q", part)
 			}
-			threadID = parsed
+			threadID, err := parseThreadID(thread, chatID)
+			if err != nil {
+				return nil, err
+			}
+			one.threadID = threadID
+			embedded = true
 		}
-		targets = append(targets, target{chatID: chatID, threadID: threadID})
+		targets = append(targets, one)
 	}
+	if embedded || o.TelegramThreadID == "" {
+		return targets, nil
+	}
+	last := &targets[len(targets)-1]
+	threadID, err := parseThreadID(o.TelegramThreadID, last.chatID)
+	if err != nil {
+		return nil, err
+	}
+	last.threadID = threadID
 	return targets, nil
+}
+
+// parseThreadID turns a topic into the number the API takes, naming the chat it
+// was configured for.
+func parseThreadID(thread, chatID string) (int, error) {
+	parsed, err := strconv.Atoi(thread)
+	if err != nil {
+		return 0, fmt.Errorf("invalid telegram thread id %q in chat %q: %w", thread, chatID, err)
+	}
+	return parsed, nil
 }
 
 // redactedError reports a failure without the bot token it was made with.

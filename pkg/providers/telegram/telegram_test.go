@@ -176,3 +176,52 @@ func TestSendDeliversToEveryCommaSeparatedChatWithItsTopic(t *testing.T) {
 	require.Equal(t, "-1002", cs.requests[1].ChatID)
 	require.Equal(t, 6, cs.requests[1].MessageThreadID)
 }
+
+// Nothing after the colon is a broken entry, not a request for the main thread:
+// the chat id names a topic and none was given.
+func TestSendRejectsAnEmptyEmbeddedTopic(t *testing.T) {
+	cs := newCaptureServer(t)
+	for _, options := range []*Options{
+		{ID: "embedded", TelegramAPIKey: "token", TelegramChatID: "-1001:"},
+		{ID: "with-separate", TelegramAPIKey: "token", TelegramChatID: "-1001:", TelegramThreadID: "99"},
+	} {
+		err := send(t, options)
+		require.Error(t, err, "an empty embedded topic is an error")
+		require.Contains(t, err.Error(), "empty telegram thread id")
+	}
+	require.Empty(t, cs.requests, "no request is issued for an empty topic")
+}
+
+// telegram_thread_id belongs to the last chat in the list, which is where the
+// provider's old URL builder put it: `-1001,-1002` with a thread was sent as
+// `-1001,-1002:<thread>`, so -1001 kept its main thread.
+func TestSendPutsTheSeparateThreadOnTheLastChatOnly(t *testing.T) {
+	cs := newCaptureServer(t)
+	require.NoError(t, send(t, &Options{
+		ID:               "1",
+		TelegramAPIKey:   "token",
+		TelegramChatID:   "-1001,-1002",
+		TelegramThreadID: "99",
+	}))
+	require.Len(t, cs.requests, 2)
+	require.Equal(t, "-1001", cs.requests[0].ChatID)
+	require.Zero(t, cs.requests[0].MessageThreadID, "-1001 keeps the main thread it has been getting")
+	require.Equal(t, "-1002", cs.requests[1].ChatID)
+	require.Equal(t, 99, cs.requests[1].MessageThreadID)
+}
+
+// A chat that names its own topic drops telegram_thread_id for the whole entry,
+// which is what the old builder did whenever the entry held a colon.
+func TestSendDropsTheSeparateThreadWhenAChatNamesItsOwn(t *testing.T) {
+	cs := newCaptureServer(t)
+	require.NoError(t, send(t, &Options{
+		ID:               "1",
+		TelegramAPIKey:   "token",
+		TelegramChatID:   "-1001:5,-1002",
+		TelegramThreadID: "99",
+	}))
+	require.Len(t, cs.requests, 2)
+	require.Equal(t, 5, cs.requests[0].MessageThreadID)
+	require.Equal(t, "-1002", cs.requests[1].ChatID)
+	require.Zero(t, cs.requests[1].MessageThreadID)
+}
