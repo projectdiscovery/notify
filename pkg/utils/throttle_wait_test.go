@@ -146,7 +146,10 @@ func (b *bodySpy) Close() error             { b.closed.Store(true); return nil }
 // spent on it.
 func TestThrottledTransportDoesNotSendAnAlreadyCancelledRequest(t *testing.T) {
 	srv, hits := countingServer(t)
-	transport := NewThrottledTransport(time.Second, 1, http.DefaultTransport)
+	// the base records what reaches it: a wrapper that delegates the cancelled
+	// request looks identical on hits, error and body, and differs only here
+	base := &baseSpy{RoundTripper: http.DefaultTransport}
+	transport := NewThrottledTransport(time.Second, 1, base)
 
 	// one request through the limiter first, so the next caller has a slot to
 	// wait for rather than the free first slot
@@ -187,4 +190,18 @@ func TestThrottledTransportDoesNotSendAnAlreadyCancelledRequest(t *testing.T) {
 	if !after.Equal(before) {
 		t.Error("the abandoned request reserved a slot, so the next request waits for it")
 	}
+	if got := base.calls.Load(); got != 1 {
+		t.Errorf("the base transport was called %d times, want only the first request: the cancelled one was delegated", got)
+	}
+}
+
+// baseSpy counts what reached the wrapped transport.
+type baseSpy struct {
+	http.RoundTripper
+	calls atomic.Int64
+}
+
+func (b *baseSpy) RoundTrip(r *http.Request) (*http.Response, error) {
+	b.calls.Add(1)
+	return b.RoundTripper.RoundTrip(r)
 }
