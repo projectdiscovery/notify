@@ -14,7 +14,6 @@ require (
 	github.com/projectdiscovery/utils v0.12.1
 	github.com/stretchr/testify v1.12.1
 	go.uber.org/multierr v1.11.0
-	go.uber.org/ratelimit v0.3.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 
@@ -28,7 +27,6 @@ require (
 	github.com/asaskevich/govalidator v0.0.0-20230301143203-a9d515a09cc2 // indirect
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1 // indirect
 	github.com/aymerick/douceur v0.2.0 // indirect
-	github.com/benbjohnson/clock v1.3.0 // indirect
 	github.com/charmbracelet/glamour v0.8.0 // indirect
 	github.com/charmbracelet/lipgloss v0.13.0 // indirect
 	github.com/charmbracelet/x/ansi v0.3.2 // indirect
