@@ -37,6 +37,12 @@ func newIntervalLimiter(limitPeriod time.Duration, requestCount int) *intervalLi
 // when the caller gives up first. A slot a cancelled caller reserved is spent,
 // so giving up never lets the next request run early.
 func (l *intervalLimiter) wait(ctx context.Context) error {
+	// A caller that already gave up is not sent, and reserves no slot: the
+	// wrapper promises not to delegate a request it was told to abandon.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
 	l.mu.Lock()
 	now := time.Now()
 	if l.next.Before(now) {
@@ -48,13 +54,17 @@ func (l *intervalLimiter) wait(ctx context.Context) error {
 
 	delay := time.Until(at)
 	if delay <= 0 {
-		return nil
+		// the slot is here, but a cancellation that landed at the same moment
+		// still wins, so a cancelled request is never sent
+		return ctx.Err()
 	}
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
 	select {
 	case <-timer.C:
-		return nil
+		// both cases can be ready at once, so check the context again rather
+		// than letting the timer decide
+		return ctx.Err()
 	case <-ctx.Done():
 		return ctx.Err()
 	}
@@ -77,6 +87,11 @@ func (c *ThrottledTransport) RoundTrip(r *http.Request) (*http.Response, error) 
 	// request is not sent.
 	if c.limiter != nil {
 		if err := c.limiter.wait(r.Context()); err != nil {
+			// this return bypasses the base transport, which would have owned
+			// the body: a RoundTripper closes the body even when it fails
+			if r.Body != nil {
+				_ = r.Body.Close()
+			}
 			return nil, err
 		}
 	}

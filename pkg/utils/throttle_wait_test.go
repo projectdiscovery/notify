@@ -109,9 +109,12 @@ func TestThrottledTransportWithBaseSharesTheLimiter(t *testing.T) {
 	srv, hits := countingServer(t)
 	base := NewThrottledTransport(time.Second, 1, http.DefaultTransport).(*ThrottledTransport)
 	replaced := base.WithBase(http.DefaultTransport)
+	// the first request goes through the original transport, so a WithBase that
+	// built an independent limiter would give the second request a free slot
+	baseClient := &http.Client{Transport: base}
 	client := &http.Client{Transport: replaced}
 
-	if err := get(t, client, context.Background(), srv.URL); err != nil {
+	if err := get(t, baseClient, context.Background(), srv.URL); err != nil {
 		t.Fatalf("first request: %v", err)
 	}
 
@@ -127,5 +130,61 @@ func TestThrottledTransportWithBaseSharesTheLimiter(t *testing.T) {
 	}
 	if got := hits.Load(); got != 1 {
 		t.Errorf("the server received %d requests, want 1", got)
+	}
+}
+
+// bodySpy records whether the transport closed the request body it was handed.
+type bodySpy struct {
+	closed atomic.Bool
+}
+
+func (b *bodySpy) Read([]byte) (int, error) { return 0, nil }
+func (b *bodySpy) Close() error             { b.closed.Store(true); return nil }
+
+// A request that is already cancelled is not sent at all: the wrapper promises
+// it does not delegate a request the caller abandoned, and the slot is not
+// spent on it.
+func TestThrottledTransportDoesNotSendAnAlreadyCancelledRequest(t *testing.T) {
+	srv, hits := countingServer(t)
+	transport := NewThrottledTransport(time.Second, 1, http.DefaultTransport)
+
+	// one request through the limiter first, so the next caller has a slot to
+	// wait for rather than the free first slot
+	if err := get(t, &http.Client{Transport: transport}, context.Background(), srv.URL); err != nil {
+		t.Fatalf("first request: %v", err)
+	}
+
+	limiter := transport.(*ThrottledTransport).limiter
+	limiter.mu.Lock()
+	before := limiter.next
+	limiter.mu.Unlock()
+
+	body := &bodySpy{}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, srv.URL, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resp, err := transport.RoundTrip(req)
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("got %v, want the request to end with the context's cancellation", err)
+	}
+	if got := hits.Load(); got != 1 {
+		t.Errorf("the server received %d requests, want only the first one", got)
+	}
+	if !body.closed.Load() {
+		t.Error("the request body was left open on the cancellation path")
+	}
+
+	limiter.mu.Lock()
+	after := limiter.next
+	limiter.mu.Unlock()
+	if !after.Equal(before) {
+		t.Error("the abandoned request reserved a slot, so the next request waits for it")
 	}
 }
