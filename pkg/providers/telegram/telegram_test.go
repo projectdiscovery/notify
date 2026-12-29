@@ -2,6 +2,7 @@ package telegram
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -224,4 +225,31 @@ func TestSendDropsTheSeparateThreadWhenAChatNamesItsOwn(t *testing.T) {
 	require.Equal(t, 5, cs.requests[0].MessageThreadID)
 	require.Equal(t, "-1002", cs.requests[1].ChatID)
 	require.Zero(t, cs.requests[1].MessageThreadID)
+}
+
+// Zero parses as a number but names no topic, and the request drops it, so a
+// "0" topic would land on the group's main thread and still report success.
+func TestSendRejectsAZeroThreadID(t *testing.T) {
+	cs := newCaptureServer(t)
+	for _, options := range []*Options{
+		{ID: "embedded", TelegramAPIKey: "token", TelegramChatID: "-1001234567890:0"},
+		{ID: "separate", TelegramAPIKey: "token", TelegramChatID: "-1001234567890", TelegramThreadID: "0"},
+		{ID: "negative", TelegramAPIKey: "token", TelegramChatID: "-1001234567890:-5"},
+	} {
+		err := send(t, options)
+		require.Error(t, err, "a topic that names no topic is an error")
+		require.Contains(t, err.Error(), "a topic must be a positive number")
+	}
+	require.Empty(t, cs.requests, "no request is issued for a topic of zero")
+}
+
+// A token carrying a control character reaches the request-build error in its
+// escaped form, so redaction has to cover that spelling too.
+func TestRedactCoversTheEscapedToken(t *testing.T) {
+	secret := "123456:AAbb\n"
+	err := redact(fmt.Errorf(`parse "https://api.telegram.org/bot123456:AAbb\n/sendMessage": net/url: invalid control character in URL`), secret)
+
+	require.NotContains(t, err.Error(), "123456:AAbb", "the token prefix is redacted in its escaped form")
+	require.Contains(t, err.Error(), "[redacted]")
+	require.Contains(t, err.Error(), "invalid control character in URL", "the cause stays readable")
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -161,6 +162,12 @@ func parseThreadID(thread, chatID string) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("invalid telegram thread id %q in chat %q: %w", thread, chatID, err)
 	}
+	// A topic is a positive number. Zero parses but names no topic, and the
+	// request drops it through omitempty, so the message would land on the
+	// group's main thread while the send reported success.
+	if parsed <= 0 {
+		return 0, fmt.Errorf("invalid telegram thread id %q in chat %q: a topic must be a positive number", thread, chatID)
+	}
 	return parsed, nil
 }
 
@@ -175,10 +182,27 @@ type redactedError struct {
 }
 
 func (e *redactedError) Error() string {
+	message := e.err.Error()
 	if e.secret == "" {
-		return e.err.Error()
+		return message
 	}
-	return strings.ReplaceAll(e.err.Error(), e.secret, "[redacted]")
+	// The URL error quotes the endpoint, so a token carrying a control
+	// character appears escaped: a trailing newline becomes the two characters
+	// \n. Replace those spellings too, or the prefix of the token survives the
+	// redaction in the log.
+	for _, form := range []string{e.secret, url.PathEscape(e.secret), url.QueryEscape(e.secret), escapedBody(e.secret)} {
+		if form != "" {
+			message = strings.ReplaceAll(message, form, "[redacted]")
+		}
+	}
+	return message
+}
+
+// escapedBody returns secret as strconv.Quote would render it inside a quoted
+// string, which is how net/url reports a control character in a URL.
+func escapedBody(secret string) string {
+	quoted := strconv.Quote(secret)
+	return quoted[1 : len(quoted)-1]
 }
 
 func (e *redactedError) Unwrap() error { return e.err }
