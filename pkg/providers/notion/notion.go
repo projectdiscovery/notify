@@ -8,6 +8,7 @@ import (
 	"go.uber.org/multierr"
 
 	"github.com/projectdiscovery/gologger"
+	"github.com/projectdiscovery/notify/pkg/utils"
 	sliceutil "github.com/projectdiscovery/utils/slice"
 )
 
@@ -39,15 +40,16 @@ func New(options []*Options, ids []string) (*Provider, error) {
 
 func (p *Provider) Send(message, CliFormat string) error {
 	var NotionErr error
+	p.counter++
 	for _, pr := range p.Notion {
+		msg := utils.FormatMessage(message, utils.SelectFormat(CliFormat, ""), p.counter)
 
 		newPage := func() Page {
 			if pr.NotionInPageTitle != "" {
 				titleWithTimestamp := fmt.Sprintf("%s %s", pr.NotionInPageTitle, time.Now().Format("2006-01-02 15:04:05 MST"))
-				return pr.CreateInpageText(titleWithTimestamp, message)
+				return pr.CreateInpageText(titleWithTimestamp, msg)
 			}
-			return pr.CreateNormalText(message)
-			
+			return pr.CreateNormalText(msg)
 		}()
 
 		if success := pr.CreatePage(newPage); success != nil {
