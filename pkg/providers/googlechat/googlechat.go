@@ -2,6 +2,7 @@ package googlechat
 
 import (
 	"fmt"
+	"net/url"
 
 	"github.com/containrrr/shoutrrr"
 	"github.com/pkg/errors"
@@ -44,8 +45,11 @@ func (p *Provider) Send(message, CliFormat string) error {
 	p.counter++
 	for _, pr := range p.GoogleChat {
 		msg := utils.FormatMessage(message, utils.SelectFormat(CliFormat, pr.GoogleChatFormat), p.counter)
-		url := fmt.Sprintf("googlechat://chat.googleapis.com/v1/spaces/%s/messages?key=%s&token=%s", pr.Space, pr.Key, pr.Token)
-		err := shoutrrr.Send(url, msg)
+		webhookURL := fmt.Sprintf("googlechat://chat.googleapis.com/v1/spaces/%s/messages?key=%s&token=%s",
+			url.PathEscape(pr.Space),
+			url.QueryEscape(pr.Key),
+			url.QueryEscape(pr.Token))
+		err := shoutrrr.Send(webhookURL, msg)
 		if err != nil {
 			err = errors.Wrap(err, fmt.Sprintf("failed to send googleChat notification for id: %s ", pr.ID))
 			GoogleChatErr = multierr.Append(GoogleChatErr, err)

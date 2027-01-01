@@ -2,6 +2,7 @@ package pushover
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/containrrr/shoutrrr"
@@ -46,8 +47,15 @@ func (p *Provider) Send(message, CliFormat string) error {
 	for _, pr := range p.Pushover {
 		msg := utils.FormatMessage(message, utils.SelectFormat(CliFormat, pr.PushoverFormat), p.counter)
 
-		url := fmt.Sprintf("pushover://shoutrrr:%s@%s/?devices=%s", pr.PushoverApiToken, pr.UserKey, strings.Join(pr.PushoverDevices, ","))
-		err := shoutrrr.Send(url, msg)
+		devices := make([]string, len(pr.PushoverDevices))
+		for i, d := range pr.PushoverDevices {
+			devices[i] = url.QueryEscape(d)
+		}
+		webhookURL := fmt.Sprintf("pushover://%s@%s/?devices=%s",
+			url.UserPassword("shoutrrr", pr.PushoverApiToken).String(),
+			url.PathEscape(pr.UserKey),
+			strings.Join(devices, ","))
+		err := shoutrrr.Send(webhookURL, msg)
 		if err != nil {
 			err = errors.Wrap(err, fmt.Sprintf("failed to send pushover notification for id: %s ", pr.ID))
 			PushoverErr = multierr.Append(PushoverErr, err)
