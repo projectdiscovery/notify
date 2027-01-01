@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 
 	"github.com/projectdiscovery/notify/pkg/utils/httpreq"
 )
@@ -25,7 +26,14 @@ func (options *Options) SendThreaded(message string) error {
 
 	body := bytes.NewReader(encoded)
 
-	webHookURL := fmt.Sprintf("%s?thread_id=%s", options.DiscordWebHookURL, options.DiscordThreadID)
+	parsedURL, err := url.Parse(options.DiscordWebHookURL)
+	if err != nil {
+		return err
+	}
+	q := parsedURL.Query()
+	q.Set("thread_id", options.DiscordThreadID)
+	parsedURL.RawQuery = q.Encode()
+	webHookURL := parsedURL.String()
 
 	req, err := http.NewRequest(http.MethodPost, webHookURL, body)
 	if err != nil {
