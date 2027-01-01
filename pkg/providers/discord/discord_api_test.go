@@ -59,3 +59,25 @@ func TestSendThreadedSuccess(t *testing.T) {
 	require.NoError(t, options.SendThreaded("test message"))
 	require.True(t, gotBody.Load())
 }
+
+// Existing query parameters on the webhook URL and reserved characters in
+// thread_id must not corrupt the request query string.
+func TestSendThreadedPreservesQueryAndEscapesThreadID(t *testing.T) {
+	var gotWait, gotThreadID, gotInjected string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotWait = r.URL.Query().Get("wait")
+		gotThreadID = r.URL.Query().Get("thread_id")
+		gotInjected = r.URL.Query().Get("injected")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+
+	options := &Options{
+		DiscordWebHookURL: server.URL + "?wait=true",
+		DiscordThreadID:   "123456&injected=1#frag",
+	}
+	require.NoError(t, options.SendThreaded("test message"))
+	require.Equal(t, "true", gotWait)
+	require.Equal(t, "123456&injected=1#frag", gotThreadID)
+	require.Empty(t, gotInjected)
+}
